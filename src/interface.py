@@ -292,6 +292,9 @@ class IPairingLogic(ABC):
     # Former class names this logic replaced. Saved logs name each round's
     # logic, so Tournament.get_pairing_logic resolves these to this logic.
     ALIASES: tuple[str, ...] = ()
+    # Whether this logic itself gives a bye to each finalist without an
+    # opponent. config.max_byes does not limit those byes.
+    WALKOVER_BYES: bool = False
     name: str
 
     @classmethod

@@ -331,28 +331,30 @@ class PairingTopCut(CommonPairing):
     def advance_topcut(self, tour_round: IRound, standings: list[IPlayer]) -> None:
         n_byes = self._BYES[tour_round.stage.value]  # pyright: ignore[reportAttributeAccessIssue]
         for p in standings[:n_byes]:
-            p.set_result(tour_round, IPlayer.EResult.BYE)
+            if p.location(tour_round) == IPlayer.ELocation.UNASSIGNED:
+                p.set_result(tour_round, IPlayer.EResult.BYE)
 
     @override
     def make_pairings(
         self, tour_round: IRound, players: set[IPlayer], pods: Sequence[IPod]
     ) -> set[IPlayer]:
+        if not players:
+            return players  # e.g. a late player, who is below the cut
         if tour_round.stage.value == 4:  # pyright: ignore[reportAttributeAccessIssue]
             prev_round = tour_round.tour.previous_round(tour_round)  # pyright: ignore[reportAttributeAccessIssue]
             standings = tour_round.tour.get_standings(prev_round)
-            for p in sorted(tour_round.active_players, key=standings.index):
+            for p in sorted(players, key=standings.index):
                 pods[0].add_player(p)
             return players
 
         standings = tour_round.tour.get_standings(tour_round)
-        assignable_players = sorted(
-            (tour_round.active_players - set(tour_round.byes)),
-            key=standings.index,
-        )
+        assignable_players = sorted(players, key=standings.index)
         n_pods = len(pods)
         for i, p in enumerate(assignable_players):
             pass_num = i // n_pods
             pos = i % n_pods
             pod_idx = pos if pass_num % 2 == 0 else (n_pods - 1 - pos)
-            pods[pod_idx].add_player(p)
+            for pod in (pods[pod_idx], *pods):  # the next open one if it is full
+                if pod.add_player(p):
+                    break
         return players
