@@ -1617,6 +1617,7 @@ class Tournament(ITournament):
 
         Dropped players are removed from future pairings but their history remains.
         If a player is dropped during an active round, they might need to be resolved in the current pod first.
+        The drop is recorded in the last round, also if an earlier one is selected.
 
         Args:
             players: The player or list of players to drop.
@@ -1654,6 +1655,8 @@ class Tournament(ITournament):
         """Disables or enables players for top cut participation.
 
         Disabled players remain in the tournament structure but are excluded from top cut calculations and pairings.
+        The change is recorded in the last round, also if an earlier one is selected. Enabling a player whom
+        a paired playoff round's cut left out takes effect once that round is paired again in full.
 
         Args:
             players: The player or list of players to disable/enable.
@@ -2000,7 +2003,8 @@ class Tournament(ITournament):
             prev_round._dropped = set(tour_round._dropped)
             if prev_round._cut is not None:
                 only_cut = prev_round._cut - prev_round._disabled_before_cut
-                prev_round._cut &= kept | tour_round._dropped
+                if not prev_round._cut_stands:
+                    prev_round._cut &= kept | tour_round._dropped
                 kept = kept - only_cut
             prev_round._disabled_before_cut = set(kept)
 
@@ -4033,9 +4037,14 @@ class Round(IRound):
             for x in self.tour._players - self._dropped - self._disabled
         }
 
+    def _enlisted(self, uids: set[UUID]) -> set[Player]:
+        """The players with these uids, without any since deleted from the
+        tournament: an earlier round's record can still name one."""
+        return {Player.get(self.tour, x) for x in uids & self.tour._players}
+
     @property
     def dropped_players(self) -> set[Player]:
-        return {Player.get(self.tour, x) for x in self._dropped}
+        return self._enlisted(self._dropped)
 
     @property
     def _disabled(self) -> set[UUID]:
@@ -4043,14 +4052,19 @@ class Round(IRound):
 
     @property
     def disabled_players(self) -> set[Player]:
-        return {Player.get(self.tour, x) for x in self._disabled}
+        return self._enlisted(self._disabled)
 
     @property
     def cut_players(self) -> set[Player]:
         """Everyone left out when this round's cut was made, also if they had
         already dropped; the disabled players if no cut is recorded."""
-        cut = self._disabled if self._cut is None else self._cut
-        return {Player.get(self.tour, x) for x in cut}
+        return self._enlisted(self._disabled if self._cut is None else self._cut)
+
+    @property
+    def _cut_stands(self) -> bool:
+        """Whether the cut is final: while a playoff round has pods, nobody
+        below it returns."""
+        return bool(self._pods) and self.stage != Round.Stage.SWISS
 
     @property
     def pods(self) -> list[Pod]:
@@ -4368,9 +4382,8 @@ class Round(IRound):
         if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
             raise TypeError(f"seed must be an int, not {type(seed).__name__}")
         prev_round = self.tour.previous_round(self)
-        # A re-pair makes the cut again, so a stale one goes. While a playoff
-        # round has pods its cut stands: nobody below it returns.
-        if not self._pods or self.stage == Round.Stage.SWISS:
+        # A re-pair makes the cut again, so a stale one goes.
+        if not self._cut_stands:
             self._cut = None
         if seed is not None:
             self.seed = seed
@@ -4619,7 +4632,7 @@ class Round(IRound):
                     "Can't drop player in a completed pod in a previous round."
                 )
             # pod.remove_player(player)
-        self._dropped.add(player.uid)
+        cast(Round, self.tour.last_round)._dropped.add(player.uid)
 
     def disable_player(self, player: Player, set_disabled: bool = True):
         if self.done and self != self.tour.last_round:
@@ -4630,12 +4643,13 @@ class Round(IRound):
                     "Can't disable player in a completed pod in a previous round."
                 )
             # pod.remove_player(player)
+        live = cast(Round, self.tour.last_round)
         if set_disabled:
-            self._disabled_before_cut.add(player.uid)
+            live._disabled_before_cut.add(player.uid)
         else:
-            self._disabled_before_cut.discard(player.uid)
-            if self._cut is not None:
-                self._cut.discard(player.uid)
+            live._disabled_before_cut.discard(player.uid)
+            if live._cut is not None and not live._cut_stands:
+                live._cut.discard(player.uid)
 
     @override
     def rng(self, *purpose: object) -> random.Random:

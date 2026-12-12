@@ -406,7 +406,9 @@ existing behaviour, so Commander and 1v1 Magic are unchanged:
   standings. Returned players are disabled like a top-cut cut: they sit out
   the round but stay ranked. Pairing the round again replaces its
   eliminations. As with top cut, a player disabled or enabled by hand stays
-  so, except that a new cut can leave out a player enabled by hand.
+  so, except that a new cut can leave out a player enabled by hand. The cut of
+  a playoff round that has pods stands: enabling a player it left out takes
+  effect when the round is paired again in full.
 
 A round that makes such a cut saves it in `disabled_before_cut` and `cut`.
 
