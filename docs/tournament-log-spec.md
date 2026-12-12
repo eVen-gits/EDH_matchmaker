@@ -155,7 +155,7 @@ seed for a pairing comes from the caller, or else from this rule:
 4. If there is no previous round, or it has no seed (a file written before
    format `1.4`), a new seed is drawn at random.
 
-Each random choice in a round (byes, shuffles, lots, seat tie-breaks, MTG
+Each random choice in a round (byes, shuffles, seat tie-breaks, MTG
 tie-breaks) uses its own `random.Random`, seeded with a string made of the
 round's `seed` and stable keys only: the round's `seq` and `stage`, a digest of
 the round's inputs, and the choice's purpose (for a seat tie-break, also the
@@ -163,10 +163,13 @@ table). The digest covers the players taking part (their sorted `uid`s) and
 every earlier round's stage, pods (players in seat order), games, byes, game
 losses, dropped and disabled players. Identical inputs give the identical
 draw. Any change, such as a player added or dropped or a result changed, gives
-an independent draw, not a slightly shifted one. The exception is the Catan
-preliminary plan: it has its own seed, made from the `seed` of the plan's
-first round, that round and its field, and ignores results by rule. A round
-whose `seed` differs from the previous round's starts a new plan; a
+an independent draw, not a slightly shifted one. There are two exceptions. The
+lots of [`PairingMinimizeRematches`](#pairingminimizerematches) depend only on
+the first saved round `seed` and the player's `uid`, so they stay the same for
+the whole event, whatever seed a later round has. The Catan preliminary plan
+has its own seed, made from the `seed` of the plan's first round, that
+round and its field, and ignores results by rule. A round whose `seed`
+differs from the previous round's starts a new plan; a
 carried-forward seed does not (see [`PairingCatanPrelim`](#pairingcatanprelim)).
 No choice depends on how many draws came before it, and players are always
 taken in `uid` order before a random choice or a tie-break, never in the
@@ -892,7 +895,7 @@ Each pairing algorithm declares which sizes it supports; an algorithm is offered
 for a round only if it supports every size in `config.pod_sizes`. `PairingDefault`
 and `PairingSnake` support `3`, `4`, and `5`; `Pairing1v1` supports `2`;
 `PairingCatanPrelim` and `PairingCatanSerpentine` support `3` and `4`;
-`PairingMinimizeRematches` supports `3`, `4`, and `5` and is offered only
+`PairingMinimizeRematches` supports `3` and `4` and is offered only
 under `CommanderRuleset`. `PairingRandom` supports any size. So a tournament with pod sizes `[2]` can use
 `Pairing1v1` or `PairingRandom`. An algorithm can also name the rulesets it is
 offered under: `PairingCatanPrelim`, `PairingCatanSerpentine` and
@@ -924,7 +927,9 @@ in the `config` table and [Rulesets](#rulesets).
 
 Commander Swiss pairing that groups by win-draw record, not points, and swaps
 players to avoid rematches. The rules are in
-[Minimize rematches](minimize-rematches.md).
+[Minimize rematches](minimize-rematches.md). The last ranking tie-break is the
+player's lot: the MD5 hash of `<seed>-<uid>`, read as an integer, modulo 10000,
+where `<seed>` is the `seed` of the first round that has one.
 
 | Field | Type | Default | Description |
 |---|---|---|---|

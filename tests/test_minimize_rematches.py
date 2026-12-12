@@ -12,6 +12,7 @@ from unittest import mock
 from uuid import UUID
 
 from src.core import Round, Tournament, TournamentAction, TournamentConfiguration
+from src.interface import IGameResult
 from src.logic.commander import minimize_rematches as rules
 from src.logic.commander.matching import PairingMinimizeRematches
 from src.logic.commander.minimize_rematches import entrants, seat_order
@@ -172,6 +173,43 @@ class TestRecords(unittest.TestCase):
         self.assertNotEqual(ratings, a.field_ratings(a.tour_round))
 
 
+class TestLots(unittest.TestCase):
+    # `printf '7-00000000-0000-0000-0000-00000000000N' | md5sum`, as an
+    # integer, modulo 10000.
+    SEED_7 = {
+        1: 7800, 2: 2303, 3: 2640, 4: 424, 5: 7527,
+        6: 1215, 7: 5327, 8: 7889, 9: 580,
+    }
+
+    def lots(self, tour):
+        r = tour.tour_round
+        drawn = r.logic.lots(r, [p.uid for p in tour.players])
+        return {uid.int: lot for uid, lot in drawn.items()}
+
+    def test_fixed_for_the_event(self):
+        tour = event(9)
+        first = pair(tour, 7)
+        self.assertEqual(self.lots(tour), self.SEED_7)
+        report(tour, random.Random(0), draw_rate=0)
+        pair(tour, 8)
+        self.assertEqual(self.lots(tour), self.SEED_7)
+        pod = first.pods[0]
+        winner = next(p for p in pod.players if p not in pod.result)
+        tour.report_match(pod, [IGameResult(frozenset({winner.uid}))])
+        self.assertEqual(self.lots(tour), self.SEED_7)
+        report(tour, random.Random(0))
+        tour.drop_player(min(tour.players, key=lambda p: p.uid))
+        pair(tour, 9)
+        self.assertEqual(self.lots(tour), self.SEED_7)
+
+    def test_first_round_without_a_seed(self):
+        tour = event(9)
+        pair(tour, 1).seed = None
+        report(tour, random.Random(0))
+        pair(tour, 7)
+        self.assertEqual(self.lots(tour), self.SEED_7)
+
+
 class TestRematches(unittest.TestCase):
     def test_four_drawn_tables_re_pair_without_rematch(self):
         tour = event(16)
@@ -270,15 +308,25 @@ class TestSeatRule(unittest.TestCase):
                         )
                 report(tour, rng)
 
-    def test_default_keeps_the_engines_seat_rule(self):
-        self.assertEqual(TournamentConfiguration().seat_rule, "average_seat")
-        with mock.patch(
-            "src.logic.commander.rules.assign_seats_by_count"
-        ) as by_count:
-            pair(event(8))
-            by_count.assert_not_called()
-            pair(event(8, seat_rule="seat_counts"))
-            self.assertEqual(by_count.call_count, 2)
+    def test_each_rule_puts_its_own_player_in_seat_1(self):
+        # Player 0 sat first once and last three times: the worst seats on
+        # average. Player 1 is the only one who never sat first.
+        history = [(0, 2, 3, 1), (2, 1, 3, 0), (2, 1, 3, 0), (3, 1, 2, 0)]
+        for config, expected in (
+            ({}, 0),
+            ({"seat_rule": "average_seat"}, 0),
+            ({"seat_rule": "seat_counts"}, 1),
+        ):
+            for seed in range(5):
+                with self.subTest(config=config, seed=seed):
+                    tour = event(4, rounds=5, **config)
+                    for seats in history:
+                        (pod,) = pair(tour, seed).pods
+                        now = [p.uid.int - 1 for p in pod.players]
+                        pod.reorder_players([now.index(i) for i in seats])
+                        tour.report_draw(pod.players)
+                    (pod,) = pair(tour, seed).pods
+                    self.assertEqual(pod.players[0].uid.int - 1, expected)
 
 
 class TestConfig(unittest.TestCase):
@@ -297,6 +345,11 @@ class TestConfig(unittest.TestCase):
             event(8, seat_rule="fair")
         with self.assertRaises(ValueError):
             pair(event(8, mode="Power"))
+
+    def test_not_offered_with_tables_of_5(self):
+        offered = Tournament.selectable_pairing_logics
+        self.assertIn(OPTION, offered([4, 3], "CommanderRuleset"))
+        self.assertNotIn(OPTION, offered([4, 5, 3], "CommanderRuleset"))
 
 
 class TestPartialFields(unittest.TestCase):
@@ -332,7 +385,9 @@ class TestPartialFields(unittest.TestCase):
                 tables = [(p.table, p.cap) for p in live.pods]
                 moved = [live.pods[1].players[0], live.pods[2].players[0]]
                 winner = next(p for p in first.pods[0].players if p not in first.pods[0].result)
-                tour.report_win(winner)
+                tour.report_match(
+                    first.pods[0], [IGameResult(frozenset({winner.uid}))]
+                )
                 plan = tour.repair_pairings(moved, mode=mode, apply=True)
                 self.assertNotIn(done.table, plan.tables)
                 self.assertEqual([p.uid for p in done.players], kept)
@@ -381,13 +436,6 @@ def _grindin_rng(tour_round, purpose, *args):
     return RubyRandom(int(_sha(f"{seed}:{number}:pairing")[:8], 16))
 
 
-def _grindin_lots(self, tour_round, uids):
-    return {
-        u: int(hashlib.md5(f"{tour_round.seed}-{u}".encode()).hexdigest(), 16) % 10000
-        for u in uids
-    }
-
-
 class TestGrindinParity(unittest.TestCase):
     """Rounds paired by Grindin Station's own code (commit e5aff574) on a copy
     of it, replayed through the engine: same tables, seats and byes.
@@ -424,8 +472,10 @@ class TestGrindinParity(unittest.TestCase):
         players = [by_uid[u] for u in uids]
         first = {uids[i] for i in ev.get("tie_first", [])}
 
+        real_lots = PairingMinimizeRematches.lots
+
         def lots(logic, tour_round, ids):
-            drawn = _grindin_lots(logic, tour_round, ids)
+            drawn = real_lots(logic, tour_round, ids)
             return {u: lot + (u in first) / 2 for u, lot in drawn.items()}
 
         out = set()

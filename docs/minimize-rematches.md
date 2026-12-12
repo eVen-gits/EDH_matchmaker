@@ -37,10 +37,13 @@ outweigh a win).
 ## How tables are formed
 
 Table sizes and the number of byes come from the tournament (`pod_sizes`,
-`allow_bye`, `max_byes`), as for any pairing logic.
+`allow_bye`, `max_byes`), as for any pairing logic. This one seats tables of 4
+and 3 only, so it is not offered when `pod_sizes` has any other size.
 
 1. **Rank** by record, then opponents' win rate, opponents beaten, different
-   opponents met, and a lot drawn from the round's seed.
+   opponents met, and the player's lot. The lot comes only from the event's
+   first saved round seed and the player's `uid`, so it stays the same for the
+   whole event.
 2. **Byes** go to the players with the fewest short rounds (byes plus games at
    a table smaller than the preferred size), lowest ranked first.
 3. **Deal** each group of equal records so that players who need the same seat
@@ -57,7 +60,7 @@ rematches".
 
 Players already at a table (hand-filled tables, round repair) stay there; only
 the free seats are paired. Table numbers then follow the engine's usual order
-(average points and table preferences). The same seed and inputs give the same
+(average points and table preferences). The same seeds and inputs give the same
 tables.
 
 ## Seat rule `seat_counts`
@@ -74,7 +77,7 @@ often each player sat in each seat.
 ## Differences from Grindin Station
 
 With default scoring (win 7, draw 1, loss 0, bye 7) the tables, seats and byes
-match theirs when the draws of lots are the same
+match theirs when the seed, player ids and random draws are the same
 (`tests/test_minimize_rematches.py` replays 57 of their rounds). They differ:
 
 - **Other point values.** Grindin ranks by the event's points. Here a bye is a
@@ -83,6 +86,6 @@ match theirs when the draws of lots are the same
 - **7 or more draws** by one player, which needs at least 7 rounds.
 - **Table numbers, fixed tables and table sizes** follow this engine.
 - **Ties and lots.** Every tie breaks deterministically here; Grindin orders
-  two players with the same lot at random. Lots and seat draws use this
-  engine's seeded generator, so a real event does not reproduce a Grindin
-  event's draws.
+  two players with the same lot at random. Lots use Grindin's formula, but
+  seat draws and the `random` mode's shuffle use this engine's seeded
+  generator, so a real event does not reproduce a Grindin event's draws.

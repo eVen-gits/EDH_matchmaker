@@ -1,4 +1,6 @@
 from __future__ import annotations
+
+import hashlib
 from typing import Any, Callable
 from collections.abc import Mapping, Sequence
 
@@ -251,13 +253,21 @@ class PairingMinimizeRematches(CommonPairing):
     """
 
     IS_COMPLETE = True
-    SUPPORTED_POD_SIZES = (3, 4, 5)
+    SUPPORTED_POD_SIZES = (3, 4)
     RULESETS = ("CommanderRuleset",)
 
     def lots(self, tour_round: IRound, uids: list) -> dict:
-        """The draw that orders players with otherwise equal rank."""
-        rng = tour_round.rng("lot")
-        return {uid: rng.random() for uid in sorted(uids)}
+        """Each player's lot, which orders players with otherwise equal rank.
+
+        It is fixed for the event: it depends only on the first saved round
+        seed and the player's uid.
+        """
+        rounds = tour_round.tour.rounds[: tour_round.seq + 1]  # type: ignore[attr-defined]
+        seed = next((r.seed for r in rounds if r.seed is not None), None)
+        return {
+            uid: int(hashlib.md5(f"{seed}-{uid}".encode()).hexdigest(), 16) % 10000
+            for uid in uids
+        }
 
     @override
     def make_pairings(
