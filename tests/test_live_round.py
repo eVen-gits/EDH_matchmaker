@@ -222,6 +222,26 @@ class TestLateByes(LiveRoundTestCase):
                         t.create_pairings()
                     self.assertEqual(tables(r), before)
 
+    def test_table_filled_past_its_size_adds_no_seats_for_late_players(self):
+        for logic in COMMANDER_LOGICS:
+            for allow_bye in (True, False):
+                with self.subTest(logic=logic, allow_bye=allow_bye):
+                    t = event(12, logic=logic, allow_bye=allow_bye, max_byes=2)
+                    r = play(t)
+                    (fifth,) = t.add_player("P12")
+                    t.move_player_to_pod(r.pods[0], fifth, manual=True)
+                    before = tables(r)
+                    late = t.add_player(["L0", "L1"])
+                    if allow_bye:
+                        self.assertTrue(t.create_pairings())
+                        self.assertEqual(
+                            tables(r), (before[0], {p.uid for p in late})
+                        )
+                    else:
+                        with self.assertRaisesRegex(ValueError, "no byes"):
+                            t.create_pairings()
+                        self.assertEqual(tables(r), before)
+
     def test_tables_of_three_replace_byes_past_the_limit(self):
         t = event(14, allow_bye=True, max_byes=2)
         r = play(t)
@@ -505,17 +525,28 @@ class TestPlayoffs(LiveRoundTestCase):
             ("CatanRuleset", 20, 16),
             ("Mtg1v1Ruleset", 8, 4),
         ):
-            for benched in (False, True):
-                with self.subTest(ruleset=ruleset, benched=benched):
+            for benched, game_loss, reported in (
+                (False, False, 1),
+                (True, True, 1),
+                (True, False, 1),
+                (True, False, 0),
+            ):
+                with self.subTest(
+                    ruleset=ruleset,
+                    benched=benched,
+                    game_loss=game_loss,
+                    reported=reported,
+                ):
                     t = event(n, ruleset, rounds=2, top_cut=cut)
                     t.create_pairings(1)
                     t.random_results()
                     r = play(t)
                     self.assertEqual(r.stage.value, cut)
-                    report(t, r.pods[1])
+                    report(t, *r.pods[1 : 1 + reported])
                     dropped = r.pods[0].players[0]
                     if benched:
                         t.bench_players(dropped)
+                    if game_loss:
                         t.toggle_game_loss(dropped)
                     t.drop_player(dropped)
                     before = tables(r)
@@ -523,6 +554,70 @@ class TestPlayoffs(LiveRoundTestCase):
                     self.assertTrue(t.create_pairings())
                     self.assertEqual(tables(r), before)
                     self.assertFalse(r.unassigned)
+
+    def test_table_that_reported_without_a_dropped_finalist(self):
+        for ruleset in ("CommanderRuleset", "CatanRuleset"):
+            with self.subTest(ruleset=ruleset):
+                t, r = self.semifinal(ruleset)
+                dropped = r.pods[1].players[0]
+                t.bench_players(dropped)
+                t.drop_player(dropped)
+                report(t, r.pods[1])
+                before = tables(r)
+                t.add_player("L")
+                self.assertTrue(t.create_pairings())
+                self.assertEqual(tables(r), before)
+
+    def sat_out_the_last_swiss_round(self):
+        """A top 16, not yet paired, whose rank 6 player missed round 3."""
+        t = event(20, rounds=3, top_cut=16, allow_bye=False)
+        t.create_pairings(1)
+        t.random_results()
+        t.create_pairings()
+        t.random_results()
+        t.create_pairings()
+        absent = t.get_standings(t.rounds[1])[0]
+        t.bench_players(absent)
+        t.random_results()
+        standings = t.get_standings(t.rounds[2])
+        standings.remove(absent)
+        standings.insert(5, absent)
+        patch = mock.patch.object(t, "get_standings", return_value=standings)
+        patch.start()
+        self.addCleanup(patch.stop)
+        t.new_round()
+        r = live(t)
+        self.assertEqual(r.stage.value, 16)
+        return t, r, standings
+
+    def test_finalist_who_sat_out_the_last_swiss_round_is_seated_again(self):
+        t, r, standings = self.sat_out_the_last_swiss_round()
+        t.create_pairings()
+        self.assertEqual(r.seated, set(standings[:16]))
+        t.bench_players(standings[5])
+        self.assertTrue(t.create_pairings())
+        self.assertEqual(r.seated, set(standings[:16]))
+
+    def test_finalist_who_sat_out_joins_a_hand_started_round(self):
+        t, r, standings = self.sat_out_the_last_swiss_round()
+        t.manual_pod(standings[1:5])
+        self.assertTrue(t.create_pairings())
+        self.assertEqual(r.seated, set(standings[:16]))
+
+    def test_refused_bracket_pairing_leaves_no_empty_table(self):
+        t = event(20, "Mtg1v1Ruleset", rounds=2, top_cut=8)
+        t.create_pairings(1)
+        t.random_results()
+        r = play(t)
+        self.assertEqual(r.stage.value, 8)
+        first, second, _, last = r.pods
+        t.bench_players(last.players)
+        t.bench_players(first.players[0])
+        t.move_player_to_pod(first, second.players[0])
+        before = tables(r)
+        with self.assertRaisesRegex(ValueError, "no open seat"):
+            t.create_pairings()
+        self.assertEqual(tables(r), before)
 
     def test_dropped_bye_finalist_keeps_their_place_in_the_cut(self):
         t = event(20, rounds=2, top_cut=10)

@@ -4247,7 +4247,7 @@ class Round(IRound):
         active players and the tournament configuration, then initializes these pods.
         """
         seats_required = len(self.unassigned) - sum(
-            [pod.cap - len(pod) for pod in self.pods if not pod.done]
+            [max(0, pod.cap - len(pod)) for pod in self.pods if not pod.done]
         )
         if seats_required <= 0:
             return
@@ -4283,15 +4283,18 @@ class Round(IRound):
         if prev_round is not None and prev_round.stage == Round.Stage.SWISS:
             eligible = self.active_players | placed
             standings = [p for p in standings if p in eligible]
-        # A player who joined after the cut was made is never a finalist, even
-        # if the cut is larger than the field.
+        # A player who joined after the cut was made (no seat, bye or game loss
+        # in any round) is never a finalist, even if the cut is larger than the
+        # field.
         late = {
             p
             for p in standings
             if self._pods
-            and prev_round is not None
             and p not in placed
-            and prev_round.get_location_type(p) == Player.ELocation.UNASSIGNED
+            and all(
+                r.get_location_type(p) == Player.ELocation.UNASSIGNED
+                for r in self.tour.rounds[: self.seq]
+            )
         }
         standings = sorted(
             (p for p in standings if p not in late), key=lambda p: p not in placed
@@ -4334,9 +4337,11 @@ class Round(IRound):
         if self.stage != Round.Stage.SWISS:
             # Reset disabled set to the previous round's baseline so that re-pairing
             # after reset_pods() + config change doesn't keep stale topcut entries.
+            # While the round has pods its cut stands: nobody below it returns.
             prev_round = self.tour.previous_round(self)
             if prev_round:
-                self._disabled = set(prev_round._disabled)
+                cut = self._disabled if self._pods else set()
+                self._disabled = prev_round._disabled | cut
             standings = self.tour.get_standings(prev_round)
             self.disable_topcut(standings)
             # Called for every playoff round, not just a hard-coded subset:
@@ -4360,6 +4365,7 @@ class Round(IRound):
                     self.disable_player(cast(Player, p), set_disabled=True)
 
         seated = {pod.uid: len(pod) for pod in self.pods if len(pod)}
+        existing = set(self._pods)
         self.create_pods()
         pods = [p for p in self.pods if all([not p.done, len(p) < p.cap])]
         self._require_seats(pods)
@@ -4378,6 +4384,11 @@ class Round(IRound):
                     self.seat_rule = ruleset.params(self).get("seat_rule")
                 for pod in filled:
                     ruleset.assign_seats(pod)
+        except Exception:
+            for pod in self.pods:
+                if pod.uid not in existing and not len(pod):
+                    self.remove_pod(pod)
+            raise
         finally:
             self._digest = None
 
