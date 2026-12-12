@@ -2230,10 +2230,8 @@ class Tournament(ITournament):
 
         layout = {pod: list(pod._players) for pod in live.pods}
         byes = set(live._byes)
-        seat_rule = live.seat_rule
 
         def restore() -> None:
-            live.seat_rule = seat_rule
             for pod, uids in layout.items():
                 pod._players[:] = uids
             live._byes.clear()
@@ -2362,9 +2360,6 @@ class Tournament(ITournament):
         try:
             live.logic.make_pairings(live, cast(set[IPlayer], free), pods)
             if live.seq < self.config.n_rounds and self.ruleset.SEAT_BALANCING:
-                live.seat_rule = live.seat_rule or self.ruleset.params(live).get(
-                    "seat_rule"
-                )
                 for pod in pods:
                     self.ruleset.assign_seats(pod)
         finally:

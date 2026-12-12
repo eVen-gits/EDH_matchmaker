@@ -857,8 +857,8 @@ To add a new scoring or pairing algorithm with tunable parameters:
    with `self._param(tour, "name")`.
 2. Add `<ClassName>.params.yaml` next to it. Each entry needs a `default` and a
    `description`. Optional keys: `type`, `min`, `max`, `step`, `label`,
-   `widget`, `choices`, `scale`, `suffix`, `visible_when`, `audience`
-   (see below).
+   `widget`, `choices`, `scale`, `suffix`, `visible_when`, `audience`,
+   `swiss_only` (see below).
    The config GUI generates a widget per entry from these fields, so the field
    appears with no GUI code. `widget` is inferred from `type` when omitted
    (`bool`->checkbox, `int`->spinbox, `float`->doublespinbox, `str`->lineedit,
@@ -882,7 +882,9 @@ logics selectable for its Swiss rounds, each with the pod sizes it supports
 `audience: organizer` is opt-in on every parameter spec. A front end does not
 offer a parameter without it to organizers. A new organizer-facing parameter,
 including any new pairing-option parameter, must set it in its `.params.yaml`.
-Omit it for internal and simulation-only values.
+Omit it for internal and simulation-only values. `swiss_only: true` marks a
+per-round ruleset parameter that playoff stages ignore; a front end offers it
+for Swiss rounds only.
 
 ## Seat rule
 
@@ -897,7 +899,11 @@ The writer records the rule that seated a round as `rounds[i].seat_rule`. That
 field, not `config`, says how an earlier round was seated: `config` may have
 changed since. It is absent on playoff rounds, on rounds no rule seated (for
 example, not yet paired), under other rulesets, and in files written before it
-existed. A round repair keeps the recorded rule.
+existed. A round repair seats by the recorded rule and never adds or changes
+the record.
+
+`config.seat_rule` is a fallback for existing logs and configs. It has no
+`audience`, so a front end offers organizers the per-round rule only.
 
 ## Pairing logic
 

@@ -89,6 +89,22 @@ class TestPerRoundSeatRule(unittest.TestCase):
         tour.repair_pairings(players, mode="open", apply=True)
         self.assertEqual(recorded(tour), ["seat_counts"] * 2)
 
+    def test_repair_leaves_an_unrecorded_round_unrecorded(self):
+        tour = event(16, rounds=3, logic="PairingDefault")
+        pair(tour)
+        report(tour, random.Random(0))
+        pair(tour)
+        data = json.loads(json.dumps(tour.serialize()))
+        for r in data["rounds"]:
+            del r["seat_rule"]
+        for mode in ("pods", "open"):
+            with self.subTest(mode=mode):
+                loaded = Tournament.inflate(data)
+                loaded.config = _with_rounds(loaded, [PLAIN, COUNTS, PLAIN])
+                players = [pod.players[0] for pod in loaded.tour_round.pods[:2]]
+                loaded.repair_pairings(players, mode=mode, apply=True)
+                self.assertEqual(recorded(loaded), [None, None])
+
     def test_reset_clears_the_record(self):
         tour = event(8)
         pair(tour)

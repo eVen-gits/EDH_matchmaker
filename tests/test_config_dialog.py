@@ -252,6 +252,14 @@ class TestConfigDialogRuleset(unittest.TestCase):
             [{}, {"seat_rule": "average_seat"}],
         )
 
+    def test_catan_playoff_forms_omit_swiss_only_params(self):
+        dlg, _ = self._dialog(ruleset="CatanRuleset", n_rounds=2)
+        dlg.ui.cb_topCut.setCurrentIndex(
+            dlg.ui.cb_topCut.findData(TournamentConfiguration.TopCut.TOP_4)
+        )
+        self.assertIn("eliminate_below_wins", dlg._ruleset_forms[0].values())
+        self.assertEqual(dlg._playoff_forms[4].values(), {"victory_points": 10})
+
     def test_edit_mode_keeps_ruleset_and_export_fields(self):
         t = Tournament(
             TournamentConfiguration(ruleset="Mtg1v1Ruleset", auto_export=False)

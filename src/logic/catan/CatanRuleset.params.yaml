@@ -12,6 +12,7 @@ victory_points:
     count for the VP tiebreaker.
 eliminate_below_wins:
   audience: organizer
+  swiss_only: true
   default: 0
   type: int
   min: 0
