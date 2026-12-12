@@ -16,7 +16,7 @@ import os
 import random
 import tempfile
 import threading
-from collections.abc import Iterable, Mapping
+from collections.abc import Container, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum, IntEnum
@@ -1695,17 +1695,21 @@ class Tournament(ITournament):
             level=Log.Level.INFO,
         )
 
-    def get_pod_sizes(self, n) -> list[int] | None:
+    def get_pod_sizes(self, n, max_byes: int | None = None) -> list[int] | None:
         """Determines possible pod sizes for a given number of players.
 
         Args:
             n: The number of players.
+            max_byes: The most players to leave without a seat. If None, the
+                byes the config allows.
 
         Returns:
             A list of integers representing the sizes of the pods, or None if no valid combination is found.
         """
         pod_sizes = self.config.pod_sizes
         min_pod_size = min(pod_sizes)
+        if max_byes is None:
+            max_byes = self.config.max_byes if self.config.allow_bye else 0
         # Stack to store (remaining_players, current_pod_size_index, current_solution)
         stack = [(n, 0, [])]
 
@@ -1730,7 +1734,7 @@ class Tournament(ITournament):
 
             # Handle case where remaining players is less than minimum pod size
             if rem < min_pod_size:
-                if self.config.allow_bye and rem <= self.config.max_byes:
+                if rem <= max_byes:
                     return current_solution + [pod_size]
                 elif pod_size == pod_sizes[-1]:
                     continue
@@ -2015,15 +2019,11 @@ class Tournament(ITournament):
 
         Args:
             players: A list of players to include in the manual pod.
-
-        Raises:
-            ValueError: If a player sits at a table that has reported.
         """
         if self.tour_round is None or self.tour_round.done:
             if not self.new_round():
                 return
         assert isinstance(self.tour_round, Round)
-        self._require_unreported([p.pod(self.tour_round) for p in players])
         cap = min(self.config.max_pod_size, len(self.tour_round.unassigned))
         pod = Pod(self.tour_round, len(self.tour_round.pods), cap=cap)
         self.tour_round._pods.append(pod.uid)
@@ -2383,16 +2383,6 @@ class Tournament(ITournament):
             for pod in [x for x in self.tour_round.pods if not x.done]:
                 self.tour_round.record_result(pod, self.ruleset.random_report(pod))
 
-    @staticmethod
-    def _require_unreported(pods: Iterable[Pod | None]) -> None:
-        """Raises ValueError if any of pods has reported."""
-        for pod in pods:
-            if pod is not None and pod.done:
-                raise ValueError(
-                    f"{pod.name} has already reported, so its players cannot "
-                    "change. Reset its result first."
-                )
-
     @TournamentAction.action
     def move_player_to_pod(
         self, pod: Pod, players: list[Player] | Player, manual=False
@@ -2403,14 +2393,9 @@ class Tournament(ITournament):
             pod: The target pod.
             players: The player or list of players to move.
             manual: If True, allows adding players even if the pod is full.
-
-        Raises:
-            ValueError: If the move changes a table that has reported.
         """
         if not isinstance(players, list):
             players = [players]
-        sources = [p.pod(self.tour_round) for p in players]
-        self._require_unreported([x for s in sources if s != pod for x in (s, pod)])
         for player in players:
             if player.pod(self.tour_round) == pod:
                 continue
@@ -4068,21 +4053,12 @@ class Round(IRound):
 
     @property
     def all_players_assigned(self):
-        """Checks if all active players are assigned to pods.
+        """Checks if every active player has a seat, a bye or a game loss.
 
         Returns:
-            bool: True if all active players are assigned to pods, False otherwise.
+            bool: True if no active player is unassigned, False otherwise.
         """
-        seated = len(self.seated)
-        n_players_to_play = seated + len(self.unassigned)
-        if n_players_to_play == 0:
-            return True
-        if self.tour.get_pod_sizes(n_players_to_play) is None:
-            return False
-        if not (pod_sizes := self.tour.get_pod_sizes(n_players_to_play)):
-            return True
-        else:
-            return sum(pod_sizes) == seated
+        return not self.unassigned
 
     @property
     def seated(self) -> set[Player]:
@@ -4273,9 +4249,10 @@ class Round(IRound):
         seats_required = len(self.unassigned) - sum(
             [pod.cap - len(pod) for pod in self.pods if not pod.done]
         )
-        if seats_required == 0:
+        if seats_required <= 0:
             return
-        pod_sizes = self.tour.get_pod_sizes(seats_required)
+        limit, given = self._bye_limit()
+        pod_sizes = self.tour.get_pod_sizes(seats_required, limit - given)
         if pod_sizes is None:
             Log.log("Can not make pods.", level=Log.Level.WARNING)
             return None
@@ -4314,9 +4291,9 @@ class Round(IRound):
         players to the pods created by `create_pods`.
 
         On a round under way (late players, tables filled by hand) only the
-        unassigned players are placed. A table that has reported keeps its
-        players, seat order and table number; the others are put in seat
-        order again.
+        unassigned players are placed. Every table that already has players
+        keeps its table number, and only the tables that receive a player are
+        put in seat order: the others may already be playing.
 
         Args:
             seed: The seed for this round's random choices. If None, the
@@ -4365,6 +4342,7 @@ class Round(IRound):
                 ):
                     self.disable_player(cast(Player, p), set_disabled=True)
 
+        seated = {pod.uid: len(pod) for pod in self.pods if len(pod)}
         self.create_pods()
         pods = [p for p in self.pods if all([not p.done, len(p) < p.cap])]
         self._require_seats(pods)
@@ -4377,38 +4355,51 @@ class Round(IRound):
 
             if self.seq < self.tour.config.n_rounds and self.tour.ruleset.SEAT_BALANCING:
                 ruleset = self.tour.ruleset
-                unplayed = [pod for pod in self.pods if not pod.done]
-                # Once a table has reported, the round keeps its recorded rule.
-                if self.seat_rule is None or len(unplayed) == len(self.pods):
+                filled = [pod for pod in pods if len(pod) > seated.get(pod.uid, 0)]
+                # While other tables keep their seats, so does the recorded rule.
+                if len(filled) == len(self.pods) or (filled and self.seat_rule is None):
                     self.seat_rule = ruleset.params(self).get("seat_rule")
-                for pod in unplayed:
+                for pod in filled:
                     ruleset.assign_seats(pod)
         finally:
             self._digest = None
 
-        self.sort_pods()
+        self.sort_pods(seated)
+
+    def _bye_limit(self) -> tuple[int, int]:
+        """The byes this pairing may reach, and those already given that count
+        towards them.
+
+        On a round with seated tables the byes given before count, and a
+        playoff round has no byes besides its seeded ones.
+        """
+        config = self.tour.config
+        limit = config.max_byes if config.allow_bye else 0
+        if not any(len(pod) for pod in self.pods):
+            return limit, 0
+        return (limit if self.stage == Round.Stage.SWISS else 0), len(self._byes)
 
     def _require_seats(self, pods: list[Pod]) -> None:
         """Raises ValueError if the open pods cannot seat the field with the
         byes the config allows, under a ruleset that forbids byes by default
-        or once a table has reported (it cannot be split to make room).
+        or on a round that already has seated tables.
 
         Core makes no pods for a field it cannot seat (e.g. 5 players at
         Catan tables of 3-4), and pairing would otherwise bench everyone.
         """
-        played = any(pod.done for pod in self.pods)
-        if type(self.tour.ruleset).DEFAULT_ALLOW_BYE and not played:
+        live = any(len(pod) for pod in self.pods)
+        if type(self.tour.ruleset).DEFAULT_ALLOW_BYE and not live:
             return
-        config = self.tour.config
         players = len(self.unassigned)
         benched = players - sum(pod.cap - len(pod) for pod in pods)
-        allowed = config.max_byes if config.allow_bye else 0
-        if benched > allowed:
-            byes = f"up to {allowed} byes" if config.allow_bye else "no byes"
-            fixed = "; tables that have already reported do not change" if played else ""
+        limit, given = self._bye_limit()
+        if benched > max(0, limit - given):
+            byes = f"up to {limit} byes" if limit else "no byes"
+            if given:
+                byes += f" ({given} already given)"
             raise ValueError(
                 f"{players} players cannot be seated at tables of "
-                f"{sorted(config.pod_sizes)} with {byes}{fixed}."
+                f"{sorted(self.tour.config.pod_sizes)} with {byes}."
             )
 
     def sort_pods_by_power(self) -> None:
@@ -4424,16 +4415,18 @@ class Round(IRound):
         )
         self._pods[:] = [pod.uid for pod in pods_sorted]
 
-    def sort_pods(self) -> bool:
+    def sort_pods(self, keep: Container[UUID] = ()) -> bool:
         """Try to apply table preferences for players. Pod index is table number.
         Preserves the relative power-sorted order of non-locked pods.
         Prioritizes maximizing the number of satisfied preferences.
-        A pod that has reported keeps its table number.
+
+        Args:
+            keep: The uids of the pods that keep their table number.
 
         Returns:
             bool: True if table preferences were applied, False otherwise.
         """
-        played = {i: pod for i, pod in enumerate(self.pods) if pod.done}
+        kept = {i: Pod.get(self.tour, u) for i, u in enumerate(self._pods) if u in keep}
         self.sort_pods_by_power()
 
         pods = self.pods  # Expect pods to be already sorted by power
@@ -4441,8 +4434,8 @@ class Round(IRound):
         if n == 0:
             return False
 
-        result_pods = [played.get(i) for i in range(n)]
-        assigned_pod_uids = {pod.uid for pod in played.values()}
+        result_pods = [kept.get(i) for i in range(n)]
+        assigned_pod_uids = {pod.uid for pod in kept.values()}
         any_swapped = False
 
         # Pass 1: Handle Locked Pods (Best effort satisfaction)

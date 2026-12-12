@@ -92,7 +92,7 @@ class CommonPairing(IPairingLogic, ABC):
         if ratings is None:
             ratings = self.field_ratings(tour_round)
         capacity = sum([pod.cap - len(pod.players) for pod in pods])
-        n_byes = len(players) - capacity
+        n_byes = max(0, len(players) - capacity)
 
         matching: Callable[[IPlayer], tuple] = lambda x: self.bye_matching(
             x, tour_round, ratings

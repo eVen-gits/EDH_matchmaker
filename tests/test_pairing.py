@@ -238,7 +238,11 @@ class TestTablePreferences(unittest.TestCase):
         for p in players[4:8]:
             pod2.add_player(p)
 
+        # Pairing the rest keeps the numbers of tables that already had players.
         self.t.create_pairings()
+        self.assertEqual((pod1.table, pod2.table), (1, 2))
+
+        self.t.tour_round.sort_pods()
 
         for p in players[0:4]:
             self.assertEqual(p.pod(self.t.tour_round).table, 2)

@@ -1,4 +1,4 @@
-"""Pairing into a round under way never changes a table that has reported."""
+"""Pairing into a round under way never changes a table already in play."""
 
 import json
 import random
@@ -109,10 +109,41 @@ class TestLatePlayers(LiveRoundTestCase):
                 self.assertEqual(played(r), before)
                 self.assertAllPlacedOnce(t, r)
 
-    def test_unplayed_tables_follow_the_rounds_recorded_rule(self):
+    def test_tables_in_play_keep_players_seats_and_number(self):
+        for rule in ("average_seat", "seat_counts"):
+            for logic in COMMANDER_LOGICS:
+                for reported in (0, 1):
+                    with self.subTest(rule=rule, logic=logic, reported=reported):
+                        t = event(16, logic=logic, seat_rule=rule)
+                        r = play(t)
+                        for pod in r.pods:
+                            pod.reorder_players([3, 2, 1, 0])
+                        report(t, *r.pods[:reported])
+                        before = tables(r)[0]
+                        t.add_player([f"L{i}" for i in range(8)])
+                        self.assertTrue(t.create_pairings())
+                        self.assertEqual(tables(r)[0][:4], before)
+                        self.assertAllPlacedOnce(t, r)
+
+    def test_open_table_without_a_late_player_keeps_its_seats(self):
+        for logic in COMMANDER_LOGICS:
+            with self.subTest(logic=logic):
+                t = event(16, logic=logic)
+                r = play(t)
+                for pod in r.pods:
+                    pod.reorder_players([3, 2, 1, 0])
+                t.toggle_bye([r.pods[1].players[0], r.pods[2].players[0]])
+                before = tables(r)[0]
+                (late,) = t.add_player("L")
+                self.assertTrue(t.create_pairings())
+                self.assertAllPlacedOnce(t, r)
+                after = tables(r)[0]
+                changed = [i for i in range(4) if after[i] != before[i]]
+                self.assertEqual(changed, [r.pods.index(late.pod(r))])
+
+    def test_new_tables_follow_the_rounds_recorded_rule(self):
         t = event(12, seat_rule="seat_counts")
         r = play(t)
-        report(t, r.pods[0])
         data = t.config.serialize()
         data["seat_rule"] = "average_seat"
         t.config = TournamentConfiguration.inflate(data)
@@ -122,29 +153,90 @@ class TestLatePlayers(LiveRoundTestCase):
         ) as by_count:
             t.create_pairings()
         self.assertEqual(r.seat_rule, "seat_counts")
-        self.assertCountEqual([c.args[0] for c in by_count.call_args_list], r.pods[1:])
+        self.assertEqual([c.args[0] for c in by_count.call_args_list], r.pods[3:])
 
-    def test_refused_when_only_a_reported_table_could_make_room(self):
+
+class TestLateByes(LiveRoundTestCase):
+    def cases(self):
+        for logic in COMMANDER_LOGICS:
+            for late in (1, 2):
+                for reported in (0, 1):
+                    with self.subTest(logic=logic, late=late, reported=reported):
+                        yield logic, late, reported
+
+    def test_late_players_only_a_bye_can_place_get_it(self):
+        for logic, late, reported in self.cases():
+            t = event(12, logic=logic, allow_bye=True, max_byes=2)
+            r = play(t)
+            report(t, *r.pods[:reported])
+            before = tables(r)[0]
+            players = t.add_player([f"L{i}" for i in range(late)])
+            self.assertTrue(t.create_pairings())
+            self.assertEqual(tables(r), (before, {p.uid for p in players}))
+
+    def test_refused_when_the_config_allows_no_byes(self):
+        for logic, late, reported in self.cases():
+            t = event(12, logic=logic, allow_bye=False)
+            r = play(t)
+            report(t, *r.pods[:reported])
+            t.add_player([f"L{i}" for i in range(late)])
+            before = tables(r)
+            with self.assertRaisesRegex(
+                ValueError, f"^{late} players cannot be seated .* with no byes"
+            ):
+                t.create_pairings()
+            self.assertEqual(tables(r), before)
+
+    def test_byes_already_given_count_towards_the_limit(self):
+        # 14 players: 12 seated and 2 byes. 5 more fill one table of 4, which
+        # leaves a third bye.
         for late in (1, 2, 5):
-            with self.subTest(late=late):
-                t = event(12, allow_bye=False)
-                r = play(t)
-                report(t, r.pods[0])
-                t.add_player([f"L{i}" for i in range(late)])
-                before = tables(r)
-                with self.assertRaisesRegex(ValueError, "already reported"):
-                    t.create_pairings()
-                self.assertEqual(tables(r), before)
+            for reported in (0, 1):
+                with self.subTest(late=late, reported=reported):
+                    t = event(14, allow_bye=True, max_byes=2)
+                    r = play(t)
+                    self.assertEqual(len(r.byes), 2)
+                    report(t, *r.pods[:reported])
+                    t.add_player([f"L{i}" for i in range(late)])
+                    before = tables(r)
+                    with self.assertRaisesRegex(
+                        ValueError, r"up to 2 byes \(2 already given\)"
+                    ):
+                        t.create_pairings()
+                    self.assertEqual(tables(r), before)
 
-    def test_late_player_gets_a_bye_the_config_allows(self):
-        t = event(12, allow_bye=True, max_byes=2)
+    def test_tables_of_three_replace_byes_past_the_limit(self):
+        t = event(14, allow_bye=True, max_byes=2)
         r = play(t)
-        report(t, r.pods[0])
-        before = played(r)
-        t.add_player([f"L{i}" for i in range(5)])
-        t.create_pairings()
-        self.assertEqual(played(r), before)
-        self.assertEqual(len(r.byes), 1)
+        t.add_player([f"L{i}" for i in range(6)])
+        self.assertTrue(t.create_pairings())
+        self.assertEqual([len(p) for p in r.pods], [4, 4, 4, 3, 3])
+        self.assertEqual(len(r.byes), 2)
+
+    def test_1v1(self):
+        for reported in (0, 1):
+            with self.subTest(reported=reported):
+                t = event(8, "Mtg1v1Ruleset", max_byes=1)
+                r = play(t)
+                report(t, *r.pods[:reported])
+                before = tables(r)[0]
+                (late,) = t.add_player("L0")
+                self.assertTrue(t.create_pairings())
+                self.assertEqual(tables(r), (before, {late.uid}))
+                t.add_player("L1")  # the round's only bye is taken
+                with self.assertRaisesRegex(
+                    ValueError, r"up to 1 byes \(1 already given\)"
+                ):
+                    t.create_pairings()
+                self.assertEqual(tables(r), (before, {late.uid}))
+
+    def test_1v1_late_player_joins_one_of_two_open_tables(self):
+        t = event(8, "Mtg1v1Ruleset")
+        r = play(t)
+        t.toggle_bye([r.pods[0].players[0], r.pods[1].players[0]])
+        t.add_player("L")
+        self.assertTrue(t.create_pairings())
+        self.assertCountEqual([len(p) for p in r.pods], [2, 2, 2, 1])
         self.assertAllPlacedOnce(t, r)
 
 
@@ -173,24 +265,6 @@ class TestHandFilledTables(LiveRoundTestCase):
         before = tables(r)[0]
         t.manual_pod(t.add_player(["L0", "L1", "L2"]))
         self.assertEqual(tables(r)[0][:3], before)
-
-    def test_hand_moves_refuse_a_reported_table(self):
-        t = event(12)
-        r = play(t)
-        report(t, r.pods[0])
-        (late,) = t.add_player("L")
-        seated, other = r.pods[0].players[0], r.pods[1].players[0]
-        before = tables(r)
-        for move in (
-            lambda: t.manual_pod([late, seated]),
-            lambda: t.move_player_to_pod(r.pods[0], [late], manual=True),
-            lambda: t.move_player_to_pod(r.pods[1], [other, late, seated], manual=True),
-        ):
-            with self.assertRaisesRegex(ValueError, "already reported"):
-                move()
-            self.assertEqual(tables(r), before)
-        t.move_player_to_pod(r.pods[1], [late], manual=True)
-        self.assertIs(late.pod(r), r.pods[1])
 
 
 class TestRepair(LiveRoundTestCase):
@@ -248,6 +322,34 @@ class TestPlayoffs(LiveRoundTestCase):
         t.create_pairings()
         self.assertEqual(played(r), before)
         self.assertEqual([len(p) for p in r.pods], [4] * 4)
+
+    def test_game_loss_finalist_is_not_seated_again(self):
+        for ruleset_stage in (16, 4):
+            with self.subTest(stage=ruleset_stage):
+                t = event(20, rounds=2, top_cut=ruleset_stage, allow_bye=False)
+                t.create_pairings(1)
+                t.random_results()
+                r = play(t)
+                self.assertEqual(r.stage.value, ruleset_stage)
+                absent = r.pods[0].players[0]
+                t.bench_players(absent)
+                t.toggle_game_loss(absent)
+                if ruleset_stage == 16:
+                    report(t, *r.pods[:3])
+                before = tables(r)
+                t.add_player("L")
+                self.assertTrue(t.create_pairings())
+                self.assertEqual(tables(r), before)
+
+    def test_finalist_without_an_open_seat_is_refused(self):
+        t, r = self.semifinal("CommanderRuleset")
+        benched = r.pods[1].players[0]
+        t.bench_players(benched)
+        report(t, r.pods[1])
+        before = tables(r)
+        with self.assertRaisesRegex(ValueError, "1 players cannot be seated"):
+            t.create_pairings()
+        self.assertEqual(tables(r), before)
 
 
 if __name__ == "__main__":

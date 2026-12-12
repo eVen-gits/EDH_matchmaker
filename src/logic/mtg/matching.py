@@ -35,7 +35,7 @@ class Pairing1v1(CommonPairing):
         tour = tour_round.tour
         standings = tour.get_standings(tour_round)  # pyright: ignore[attr-defined]
 
-        anchored_pods = [pod for pod in pods if len(pod.players) == 1]
+        anchored_pods = [pod for pod in pods if len(pod.players) == 1][: len(players)]
         anchored_players = [pod.players[0] for pod in anchored_pods]
         empty_pods = [pod for pod in pods if len(pod.players) == 0]
         free_players = list(players)

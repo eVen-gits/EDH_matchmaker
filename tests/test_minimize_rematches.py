@@ -186,7 +186,7 @@ class TestRecords(unittest.TestCase):
         rng_a, rng_b = random.Random(3), random.Random(3)
         # Core numbers tables by average points, which would differ and so
         # change the order the results are reported in below.
-        with mock.patch.object(Round, "sort_pods", lambda self: False):
+        with mock.patch.object(Round, "sort_pods", lambda self, keep=(): False):
             for _ in range(4):
                 self.assertEqual(layout(pair(a)), layout(pair(b)))
                 report(a, rng_a)
@@ -472,7 +472,7 @@ class TestGrindinParity(unittest.TestCase):
         with (
             mock.patch.object(Round, "rng", _grindin_rng),
             # Core renumbers tables by average points; Grindin does not.
-            mock.patch.object(Round, "sort_pods", lambda self: False),
+            mock.patch.object(Round, "sort_pods", lambda self, keep=(): False),
         ):
             for index, ev in enumerate(json.loads(FIXTURES.read_text())):
                 differ += [(index, n) for n in self.replay(ev)]

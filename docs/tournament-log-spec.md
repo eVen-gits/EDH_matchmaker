@@ -903,9 +903,10 @@ example, not yet paired), under other rulesets, and in files written before it
 existed. A round repair seats by the recorded rule and never adds or changes
 the record.
 
-Once a table has reported, its seat order is final. Pairing late players into
-the round seats only the tables that have not reported, by the recorded rule
-(if the round has none, by the rule above, which is then recorded).
+Pairing late players into a round puts only the tables that receive a player
+in seat order, by the recorded rule (if the round has none, by the rule above,
+which is then recorded). Every other table keeps its seat order, reported or
+not, and every table keeps its number.
 
 `config.seat_rule` is a fallback for existing logs and configs. It has no
 `audience`, so a front end offers organizers the per-round rule only.

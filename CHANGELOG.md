@@ -70,15 +70,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Pairing into a round under way (late players, tables filled by hand) no
-  longer changes a table that has reported: it keeps its players, seat order
-  and table number. Every table used to be seated and numbered again, so the
-  seat records of finished games could change. The tables still to play keep
-  the seat rule recorded for the round. If the new players cannot be seated
-  without changing a reported table, `create_pairings` raises a `ValueError`;
-  it used to give them byes the config does not allow. `manual_pod` and
-  `move_player_to_pod` refuse to change a reported table until its result is
-  reset. A late player can no longer take a seated player's place in the top
-  cut, or make the pairing of a top-cut round fail.
+  longer changes the other tables: every table that receives no new player
+  keeps its seat order, including one set by hand, and every table keeps its
+  number. All tables used to be seated and numbered again, so the seat records
+  of games already played could change. The tables that do receive players use
+  the seat rule recorded for the round.
+- A late player whom only a bye can place now gets that bye; they used to be
+  left without a seat or a bye, with no message. If the config does not allow
+  the bye (`allow_bye` is off, or `max_byes` is reached, counting the byes
+  already given this round), `create_pairings` raises a `ValueError` and
+  changes no table or bye.
+- A late player can no longer take a seated player's place in the top cut, or
+  make the pairing of a top-cut round fail.
+- Pairing a round with more open seats than unassigned players no longer
+  fails.
 - Pairing a Catan field that tables of 3-4 cannot seat (1, 2 or 5 players)
   raised a raw `max() iterable argument is empty`; it now raises a
   `ValueError` that says how many players cannot be seated.

@@ -1,5 +1,6 @@
 from __future__ import annotations
 from collections.abc import Sequence
+from itertools import islice
 
 from ...interface import IPlayer, IPod, IRound
 from .pairing import CommonPairing
@@ -25,10 +26,9 @@ class PairingRandom(CommonPairing):
         # PairingRandom ignores ratings for placement; assign_byes computes
         # the field ratings once internally when not passed one.
 
-        player_index = 0
+        queue = iter(active_players)
         for pod in pods:
-            for _ in range(pod.cap - len(pod._players)):
-                pod.add_player(active_players[player_index])
-                player_index += 1
+            for p in islice(queue, pod.cap - len(pod._players)):
+                pod.add_player(p)
 
         return players
