@@ -4,8 +4,20 @@ on:
     branches:
       - master
       - main
+    # Everything the site is built or measured from.
+    paths:
+      - 'src/**'
+      - 'experiments/**'
+      - 'docs/**'
+      - 'mkdocs.yml'
+      - 'requirements*.txt'
+      - '.github/workflows/publish.yml'
 permissions:
   contents: write
+# Only the newest push needs publishing.
+concurrency:
+  group: publish-docs
+  cancel-in-progress: true
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -17,7 +29,8 @@ jobs:
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
       - uses: actions/setup-python@v7
         with:
-          python-version: 3.x
+          python-version: '3.12'
+          cache: pip
       - run: echo "cache_id=$(date --utc '+%V')" >> $GITHUB_ENV
       - uses: actions/cache@v4
         with:
@@ -26,4 +39,8 @@ jobs:
           restore-keys: |
             mkdocs-material-
       - run: pip install -r requirements.txt
+      # A failure here skips the deploy, so the old site stays up.
+      - name: Measure seat fairness
+        timeout-minutes: 5
+        run: PYTHONPATH=. python experiments/seat_fairness.py
       - run: mkdocs gh-deploy --force

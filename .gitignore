@@ -17,3 +17,5 @@ test-results.xml
 test-reports/
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
+# Written by experiments/seat_fairness.py
+docs/seat-fairness.*

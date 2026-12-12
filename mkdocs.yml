@@ -1,6 +1,6 @@
 site_name: EDH Matchmaker
 site_description: Matchmaking for EDH game
-site_url: https://even.github.io/EDH_matchmaker/
+site_url: https://even-gits.github.io/EDH_matchmaker/
 
 theme:
   name: material
@@ -33,6 +33,7 @@ markdown_extensions:
 
 nav:
   - Home: index.md
+  - Seat fairness: seat-fairness.md
   - Tournament Log Format Spec: tournament-log-spec.md
   - Catan Architecture: catan.md
   - API Reference:
