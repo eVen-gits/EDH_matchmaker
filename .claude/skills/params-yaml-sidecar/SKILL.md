@@ -37,6 +37,8 @@ Optional keys:
   not offered to organizers, so every new organizer-facing parameter
   (including a pairing option's) must set it. Omit it for internal and
   simulation-only values.
+- `swiss_only` — `true` on a per-round ruleset parameter that playoff stages
+  ignore; the GUI and other front ends then offer it for Swiss rounds only.
 - `type` — one of `float`, `int`, `bool`, `str`. Inferred from `default`'s
   Python type if omitted (bool is checked before int, since bool is a
   subtype of int in Python).

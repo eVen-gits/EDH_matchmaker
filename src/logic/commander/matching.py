@@ -249,7 +249,7 @@ class PairingMinimizeRematches(CommonPairing):
 
     The rules are in minimize_rematches.py, derived from Grindin Station
     (MIT). Records count wins and byes first, then draws; scoring points are
-    never read. Seat order is the ruleset's (config.seat_rule).
+    never read. Seat order is the ruleset's (its seat_rule param).
     """
 
     IS_COMPLETE = True
