@@ -4,12 +4,11 @@ Simulated Commander tournaments are paired by the engine. The same pods are
 also seated at random, as the baseline. Every seed is fixed, so one engine
 commit always gives the same numbers.
 
-    PYTHONPATH=. python experiments/seat_fairness.py --out docs
+    PYTHONPATH=. python experiments/seat_fairness.py
 """
 
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import random
@@ -161,6 +160,9 @@ def render(data: dict) -> str:
         "player wins",
         f"- Win rate per seat (seat 1 first): {rates}",
         "- [Raw numbers (JSON)](seat-fairness.json)",
+        "",
+        "To check a tournament log against the engine, reproduce its rounds as "
+        "described in [Reproducibility](tournament-log-spec.md#reproducibility).",
     ]
     for key, title, note in (
         (
@@ -200,21 +202,17 @@ def render(data: dict) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
-    parser.add_argument("--out", type=Path, default=Path("docs"))
-    parser.add_argument("--tournaments", type=int, default=TOURNAMENTS)
-    args = parser.parse_args()
     commit = os.environ.get("GITHUB_SHA") or subprocess.check_output(
         ["git", "rev-parse", "HEAD"], text=True
     ).strip()
     data = {
         "commit": commit,
         "date": datetime.now(timezone.utc).date().isoformat(),
-        **simulate(args.tournaments, ROUNDS, SEED),
+        **simulate(TOURNAMENTS, ROUNDS, SEED),
     }
-    args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "seat-fairness.json").write_text(json.dumps(data, indent=2) + "\n")
-    (args.out / "seat-fairness.md").write_text(render(data))
+    docs = Path("docs")
+    (docs / "seat-fairness.json").write_text(json.dumps(data, indent=2) + "\n")
+    (docs / "seat-fairness.md").write_text(render(data))
 
 
 if __name__ == "__main__":

@@ -1,3 +1,5 @@
+import math
+import statistics
 import unittest
 
 from experiments.seat_fairness import metrics, render, simulate
@@ -32,6 +34,26 @@ class TestSimulation(unittest.TestCase):
         self.assertEqual(list(a["rounds"]), ["3", "4"])
         page = render({"commit": "0" * 40, "date": "2026-01-01", **a})
         self.assertIn("## Win-chance spread", page)
+
+    def test_random_baseline_matches_chance(self):
+        # Chance values for three games at tables of 4, each seat equally likely.
+        # The tolerances cover sampling error and the few tables of 3.
+        result = simulate(20, range(3, 4), 7)
+        rates = result["settings"]["seat_win_rates"]
+        random_seating = result["rounds"]["3"]["random"]
+        self.assertAlmostEqual(
+            random_seating["never_first_pct"], 100 * (3 / 4) ** 3, delta=6
+        )
+        # Even after three games means three different seats.
+        self.assertAlmostEqual(
+            random_seating["even_seats_pct"], 100 * (3 / 4) * (2 / 4), delta=6
+        )
+        one_game_spread = 100 * statistics.pstdev(rates) / sum(rates)
+        self.assertAlmostEqual(
+            random_seating["win_chance_spread_pp"],
+            one_game_spread / math.sqrt(3),
+            delta=0.3,
+        )
 
 
 if __name__ == "__main__":

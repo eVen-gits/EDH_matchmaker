@@ -42,5 +42,5 @@ jobs:
       # A failure here skips the deploy, so the old site stays up.
       - name: Measure seat fairness
         timeout-minutes: 5
-        run: PYTHONPATH=. python experiments/seat_fairness.py --out docs
+        run: PYTHONPATH=. python experiments/seat_fairness.py
       - run: mkdocs gh-deploy --force
