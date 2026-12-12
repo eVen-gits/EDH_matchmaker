@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `python -m src.param_catalog` lists, per ruleset, the pairing logics an
+  organizer can pick for a Swiss round and their pod sizes (`pairing_logics`).
+  Every parameter spec has an `audience` key: `organizer` for a setting to
+  offer to organizers, else null. Existing keys are unchanged. See
+  `docs/tournament-log-spec.md`.
 - Minimize rematches: `PairingMinimizeRematches` (modes `swiss`, `power`,
   `random`), an optional Commander pairing that groups by win-draw record
   instead of points, and `config.seat_rule` (`average_seat`, the default, or

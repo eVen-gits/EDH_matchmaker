@@ -1,6 +1,7 @@
 # Parameters for PairingMinimizeRematches. This file is the source of truth for
 # the algorithm's parameter names, defaults, ranges, and descriptions.
 mode:
+  audience: organizer
   default: swiss
   type: str
   choices: [swiss, power, random]

@@ -856,7 +856,8 @@ To add a new scoring or pairing algorithm with tunable parameters:
    with `self._param(tour, "name")`.
 2. Add `<ClassName>.params.yaml` next to it. Each entry needs a `default` and a
    `description`. Optional keys: `type`, `min`, `max`, `step`, `label`,
-   `widget`, `choices`, `scale`, `suffix`, `visible_when`.
+   `widget`, `choices`, `scale`, `suffix`, `visible_when`, `audience`
+   (see below).
    The config GUI generates a widget per entry from these fields, so the field
    appears with no GUI code. `widget` is inferred from `type` when omitted
    (`bool`->checkbox, `int`->spinbox, `float`->doublespinbox, `str`->lineedit,
@@ -873,7 +874,14 @@ An algorithm with no parameters needs no sidecar file. The tournament
 configuration fields are described the same way, in
 `src/TournamentConfiguration.params.yaml` and each game's `CONFIG_CLASS`
 sidecar. `python -m src.param_catalog` prints every spec, grouped by game, as
-JSON for a front end.
+JSON for a front end. Each ruleset entry's `pairing_logics` lists the pairing
+logics selectable for its Swiss rounds, each with the pod sizes it supports
+(see `src/param_catalog.py` for the full shape).
+
+`audience: organizer` is opt-in on every parameter spec. A front end does not
+offer a parameter without it to organizers. A new organizer-facing parameter,
+including any new pairing-option parameter, must set it in its `.params.yaml`.
+Omit it for internal and simulation-only values.
 
 ## Pairing logic
 

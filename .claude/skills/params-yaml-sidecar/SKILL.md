@@ -32,6 +32,11 @@ Each top-level key is a parameter name. Required per-parameter keys:
 
 Optional keys:
 
+- `audience` — `organizer` on a setting an organizer should choose; front
+  ends read it from `param_catalog`. It is opt-in: a parameter without it is
+  not offered to organizers, so every new organizer-facing parameter
+  (including a pairing option's) must set it. Omit it for internal and
+  simulation-only values.
 - `type` — one of `float`, `int`, `bool`, `str`. Inferred from `default`'s
   Python type if omitted (bool is checked before int, since bool is a
   subtype of int in Python).

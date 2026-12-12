@@ -13,7 +13,10 @@ Run ``python -m src.param_catalog`` to print it, or call `catalog()`. Shape::
               "defaults": {<field>: <value>},       # values of default_from
               "choices": {<field>: [<value>] | null}, # choices_from; null = any
               "playoffs": {<top_cut>: [<stage size>]},   # PLAYOFFS stages
-              "setup": {<key>: <value>}     # setup profile (setup_profile.py)
+              "setup": {<key>: <value>},    # setup profile (setup_profile.py)
+              "pairing_logics": {           # pickable for a Swiss round
+                "<PairingClass>": {"pod_sizes": [<size>] | null}  # null = any
+              }
             }
           },
           "scoring": {"<ScoringClass>": {<param>: <spec>}},
@@ -29,6 +32,16 @@ Each <spec> is a `ParamSpec` as a dict (see src/param_spec.py for its keys);
 `visible_when` becomes ``{param: value}``. A spec's ``default_from:
 "ruleset.X"`` is resolved per ruleset under that ruleset's "defaults", and
 ``choices_from: "ruleset.X"`` under its "choices" (PLAYOFFS -> [0, *keys]).
+
+A spec's ``audience`` is "organizer" for a setting an organizer should choose
+and null for internal and simulation-only values. It is opt-in on every spec:
+do not offer a parameter with a null ``audience`` to organizers. A new
+organizer-facing parameter, including a pairing logic's, must set
+``audience: organizer`` in its ``.params.yaml``.
+
+A ruleset's "pairing_logics" may name a class listed under another game's
+"pairing" (or under "common"). Offer one only if its "pod_sizes" is null or
+covers every pod size of the tournament.
 """
 
 from __future__ import annotations
@@ -104,6 +117,11 @@ def catalog() -> dict[str, Any]:
                 for cut, stages in sorted(ruleset.PLAYOFFS.items())
             },
             "setup": ruleset.SETUP_PROFILE,
+            "pairing_logics": {
+                logic_name: {"pod_sizes": _choices(logic.SUPPORTED_POD_SIZES)}
+                for logic_name in Tournament.selectable_pairing_logics(ruleset=name)
+                for logic in [Tournament.get_pairing_logic(logic_name)]
+            },
         }
         if ruleset.SETUP_PROFILE:
             categories.setdefault(ruleset.SETUP_PROFILE["category"], {})[name] = dict(

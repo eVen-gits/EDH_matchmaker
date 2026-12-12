@@ -4,6 +4,7 @@
 # `default_from: ruleset.X` = the selected ruleset's attribute X supplies the
 # default; `choices_from` names where the runtime-allowed values come from.
 ruleset:
+  audience: organizer
   default: CommanderRuleset
   type: str
   label: Game
@@ -14,6 +15,7 @@ ruleset:
     scoring_logic and standings_export, and the allowed top_cut values.
 
 pod_sizes:
+  audience: organizer
   type: list
   item_type: int
   min: 2
@@ -30,6 +32,7 @@ pod_sizes:
     3. A ruleset with ALLOWED_POD_SIZES limits them; None allows any size.
 
 allow_bye:
+  audience: organizer
   type: bool
   default_from: ruleset.DEFAULT_ALLOW_BYE
   label: Allow byes
@@ -39,6 +42,7 @@ allow_bye:
     DEFAULT_ALLOW_BYE supplies the default.
 
 max_byes:
+  audience: organizer
   default: 2
   min: 0
   label: Max byes per player
@@ -46,12 +50,14 @@ max_byes:
   description: How many byes one player may receive in the tournament.
 
 n_rounds:
+  audience: organizer
   default: 5
   min: 1
   label: Swiss rounds
   description: Number of Swiss rounds before any top cut.
 
 top_cut:
+  audience: organizer
   default: 0
   type: int
   choices: [0, 2, 4, 7, 8, 10, 13, 16, 40]
@@ -63,11 +69,13 @@ top_cut:
     TournamentConfiguration.TopCut.
 
 auto_export:
+  audience: organizer
   default: true
   label: Auto-export standings
   description: Write the standings export after every change to standings.
 
 standings_export:
+  audience: organizer
   type: list
   item_type: str
   default_from: ruleset.DEFAULT_STANDINGS_FIELDS
@@ -80,6 +88,7 @@ standings_export:
     Stored as a StandingsExport object.
 
 scoring_logic:
+  audience: organizer
   type: str
   default_from: ruleset.DEFAULT_SCORING_LOGIC
   choices_from: scoring_logics
@@ -89,6 +98,7 @@ scoring_logic:
     SUPPORTED_POD_SIZES cover pod_sizes are selectable.
 
 scoring_params:
+  audience: organizer
   default: {}
   label: Scoring parameters
   description: >
@@ -96,6 +106,7 @@ scoring_params:
     that logic's own sidecar describes them.
 
 pairing_rounds:
+  audience: organizer
   default: []
   type: list
   item_type: dict
@@ -108,6 +119,7 @@ pairing_rounds:
     sidecar parameters. Missing rounds use the defaults.
 
 playoff_rounds:
+  audience: organizer
   default: {}
   label: Playoff round overrides
   description: >

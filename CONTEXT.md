@@ -298,7 +298,8 @@ sets `RULESETS` is never offered.
 
 ## `SELECTABLE`
 
-Whether a pairing-logic class is offered as a user choice in the config GUI.
+Whether a pairing-logic class is offered as a user choice, in the config GUI
+and in `param_catalog`'s `pairing_logics`.
 
 **Lives in:** `src/interface.py` (`IPairingLogic.SELECTABLE`)
 **Invariant:** Top-cut pairing logic (`PairingTopCut`) sets

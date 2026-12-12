@@ -2,6 +2,7 @@
 # This file is the source of truth for the algorithm's parameter names,
 # defaults, ranges, and descriptions.
 wager_percent:
+  audience: organizer
   default: 0.07
   type: float
   min: 0
@@ -15,6 +16,7 @@ wager_percent:
     seated player wagers this share; the pot is the sum of those wagers.
 
 wagering_starting_points:
+  audience: organizer
   default: 1000
   type: int
   min: 1
@@ -23,6 +25,7 @@ wagering_starting_points:
   description: The point stack every player starts with before round 1.
 
 draw_redistribution_fraction:
+  audience: organizer
   default: 1.0
   type: float
   min: 0
@@ -34,6 +37,7 @@ draw_redistribution_fraction:
     split among drawers. At 0.0 a draw pays nothing and the pot is discarded.
 
 draw_distribution_shape:
+  audience: organizer
   default: 1.0
   type: float
   min: 0
@@ -46,6 +50,7 @@ draw_distribution_shape:
     proportion to the size of their own wager.
 
 redistribute_discarded_draw_points:
+  audience: organizer
   default: false
   type: bool
   label: Reclaim discarded draw points
@@ -55,6 +60,7 @@ redistribute_discarded_draw_points:
     leaves the economy.
 
 draw_discard_pod_fraction:
+  audience: organizer
   default: 1.0
   type: float
   min: 0

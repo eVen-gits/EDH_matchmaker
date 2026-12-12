@@ -1,4 +1,5 @@
 games_to_win:
+  audience: organizer
   default: 2
   type: int
   min: 1
