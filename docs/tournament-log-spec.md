@@ -879,6 +879,10 @@ JSON for a front end. Each ruleset entry's `pairing_logics` lists the pairing
 logics selectable for its Swiss rounds, each with the pod sizes it supports
 (see `src/param_catalog.py` for the full shape).
 
+`audience: organizer` is opt-in on every parameter spec. A front end does not
+offer a parameter without it to organizers. A new organizer-facing parameter,
+including any new pairing-option parameter, must set it in its `.params.yaml`.
+
 ## Pairing logic
 
 Pairing logic decides how players are grouped into pods each round.

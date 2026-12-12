@@ -34,7 +34,10 @@ Each <spec> is a `ParamSpec` as a dict (see src/param_spec.py for its keys);
 ``choices_from: "ruleset.X"`` under its "choices" (PLAYOFFS -> [0, *keys]).
 
 A spec's ``audience`` is "organizer" for a setting an organizer should choose
-and null for internal and simulation-only values.
+and null for internal and simulation-only values. It is opt-in on every spec:
+do not offer a parameter with a null ``audience`` to organizers. A new
+organizer-facing parameter, including a pairing logic's, must set
+``audience: organizer`` in its ``.params.yaml``.
 
 A ruleset's "pairing_logics" may name a class listed under another game's
 "pairing" (or under "common"). Offer one only if its "pod_sizes" is null or
