@@ -45,9 +45,9 @@ max_byes:
   audience: organizer
   default: 2
   min: 0
-  label: Max byes per player
+  label: Max byes per round
   visible_when: {allow_bye: true}
-  description: How many byes one player may receive in the tournament.
+  description: The most byes that may be given in one Swiss round.
 
 n_rounds:
   audience: organizer

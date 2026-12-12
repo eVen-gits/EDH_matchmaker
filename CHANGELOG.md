@@ -87,6 +87,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   player was benched.
 - Pairing a round with more open seats than unassigned players no longer
   fails.
+- The `max_byes` parameter is now labelled "Max byes per round". The old label
+  said "per player", but the limit has always applied to one Swiss round.
 - Pairing a Catan field that tables of 3-4 cannot seat (1, 2 or 5 players)
   raised a raw `max() iterable argument is empty`; it now raises a
   `ValueError` that says how many players cannot be seated.
