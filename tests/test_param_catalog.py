@@ -35,7 +35,11 @@ class TestConfigSidecars(unittest.TestCase):
     def test_game_fields_from_sidecar(self):
         commander = TournamentConfiguration()
         self.assertEqual(
-            commander.GAME_FIELDS, {"global_wr_seats": [0.2470, 0.1928, 0.1672, 0.1458]}
+            commander.GAME_FIELDS,
+            {
+                "global_wr_seats": [0.2470, 0.1928, 0.1672, 0.1458],
+                "seat_rule": "average_seat",
+            },
         )
         mtg = TournamentConfiguration(ruleset="Mtg1v1Ruleset")
         self.assertEqual(

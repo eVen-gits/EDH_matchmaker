@@ -111,6 +111,7 @@
    "ruleset": "CommanderRuleset",
    "scoring_logic": "ScoringDefault",
    "scoring_params": {},
+   "seat_rule": "average_seat",
    "standings_export": {
     "dir": "./logs/standings.txt",
     "fields": [

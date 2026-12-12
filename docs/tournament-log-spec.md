@@ -155,7 +155,7 @@ seed for a pairing comes from the caller, or else from this rule:
 4. If there is no previous round, or it has no seed (a file written before
    format `1.4`), a new seed is drawn at random.
 
-Each random choice in a round (byes, shuffles, seat tie-breaks, MTG
+Each random choice in a round (byes, shuffles, lots, seat tie-breaks, MTG
 tie-breaks) uses its own `random.Random`, seeded with a string made of the
 round's `seed` and stable keys only: the round's `seq` and `stage`, a digest of
 the round's inputs, and the choice's purpose (for a seat tie-break, also the
@@ -267,6 +267,7 @@ draw, or a pending game).
 | `auto_export` | bool | If `true`, the writer also produces the plain-text exports described in [Adjacent outputs](#adjacent-outputs-not-part-of-this-format). Does not affect this JSON format. |
 | `standings_export` | object | See below. |
 | `global_wr_seats` | array of float | `CommanderRuleset` only; optional, default in `CommanderConfiguration` (`src/logic/commander/rules.py`). Win rate per seat, seat 1 first; `1 - sum` is the draw rate. Drives simulated results and seat balancing. Older writers stored it for every ruleset; other rulesets ignore it. |
+| `seat_rule` | string | `CommanderRuleset` only; optional, default `"average_seat"`. How Swiss tables are put in seat order: `average_seat` or `seat_counts`. See [Minimize rematches](minimize-rematches.md#seat-rule-seat_counts). A reader that predates it ignores it and seats by `average_seat`. |
 | `match_wr_seats` | array of float | `Mtg1v1Ruleset` only; optional, default in `Mtg1v1Configuration` (`src/logic/mtg/rules.py`). Relative chance each seat (play, draw) wins a decided simulated match. |
 | `match_draw_rate` | float | `Mtg1v1Ruleset` only; optional, default in `Mtg1v1Configuration`. Chance a simulated Swiss match ends drawn (playoff matches never draw). |
 | `seat_win_rates` | array of float | `CatanRuleset` only; optional, default in `CatanConfiguration` (`src/logic/catan/rules.py`). Relative chance each seat (play order, first player first) wins a simulated game; a 3-player pod uses the first three entries. |
@@ -891,7 +892,8 @@ Each pairing algorithm declares which sizes it supports; an algorithm is offered
 for a round only if it supports every size in `config.pod_sizes`. `PairingDefault`
 and `PairingSnake` support `3`, `4`, and `5`; `Pairing1v1` supports `2`;
 `PairingCatanPrelim` and `PairingCatanSerpentine` support `3` and `4`;
-`PairingRandom` supports any size. So a tournament with pod sizes `[2]` can use
+`PairingMinimizeRematches` supports `3`, `4`, and `5` and is offered only
+under `CommanderRuleset`. `PairingRandom` supports any size. So a tournament with pod sizes `[2]` can use
 `Pairing1v1` or `PairingRandom`. An algorithm can also name the rulesets it is
 offered under: `PairingCatanPrelim`, `PairingCatanSerpentine` and
 `ScoringCatan` are offered only under `CatanRuleset`, so they do not appear for
@@ -917,6 +919,16 @@ Additional fields in the `params` object for a round that uses
 pairings read no parameters. A per-round match format (such as games needed to win a match)
 is a ruleset concern, not a pairing-logic parameter - see `ruleset_params`
 in the `config` table and [Rulesets](#rulesets).
+
+### `PairingMinimizeRematches`
+
+Commander Swiss pairing that groups by win-draw record, not points, and swaps
+players to avoid rematches. The rules are in
+[Minimize rematches](minimize-rematches.md).
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `mode` | string | `"swiss"` | `swiss`, `power` or `random`. |
 
 ### `Pairing1v1`
 

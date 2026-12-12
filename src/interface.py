@@ -480,7 +480,7 @@ class IRuleset(ABC):
         "RATING",
         "RECORD",
     )
-    # Whether core calls Pod.auto_assign_seats after Swiss pairing.
+    # Whether core calls assign_seats after Swiss pairing.
     SEAT_BALANCING: bool = True
     # Whether this ruleset requires an odd player count to get a bye rather
     # than leave someone unseated (config.allow_bye and max_byes >= 1).
@@ -525,6 +525,13 @@ class IRuleset(ABC):
         config = tour_round.tour.config  # type: ignore[attr-defined]
         overrides = config.ruleset_overrides(tour_round)
         return overrides.get(key, self.DEFAULT_PARAMS[key])
+
+    def assign_seats(self, pod: IPod) -> None:
+        """Puts pod's players in seat order. Called only if SEAT_BALANCING.
+
+        Override for another seat rule; the default is Pod.auto_assign_seats.
+        """
+        pod.auto_assign_seats()
 
     @abstractmethod
     def validate_report(self, pod: IPod, games: Sequence[IGameResult]) -> None:
