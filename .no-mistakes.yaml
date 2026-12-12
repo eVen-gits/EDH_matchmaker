@@ -2,4 +2,6 @@
 # See https://github.com/kunchenguid/no-mistakes for reference
 
 commands:
-  test: "PYTHONPATH=. pytest"
+  # Same Python, requirements and markers as .github/workflows/run_tests.yml.
+  # uv caches the environment, so no venv or global pytest is needed.
+  test: 'PYTHONPATH=. uv run --no-project --isolated --python 3.12 --with-requirements requirements.txt pytest -m "not slow and not gui"'
