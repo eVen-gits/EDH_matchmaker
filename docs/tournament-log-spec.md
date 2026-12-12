@@ -857,8 +857,7 @@ To add a new scoring or pairing algorithm with tunable parameters:
 2. Add `<ClassName>.params.yaml` next to it. Each entry needs a `default` and a
    `description`. Optional keys: `type`, `min`, `max`, `step`, `label`,
    `widget`, `choices`, `scale`, `suffix`, `visible_when`, `audience`
-   (`organizer` on a setting an organizer should choose; omit it for internal
-   and simulation-only values).
+   (see below).
    The config GUI generates a widget per entry from these fields, so the field
    appears with no GUI code. `widget` is inferred from `type` when omitted
    (`bool`->checkbox, `int`->spinbox, `float`->doublespinbox, `str`->lineedit,
@@ -882,6 +881,7 @@ logics selectable for its Swiss rounds, each with the pod sizes it supports
 `audience: organizer` is opt-in on every parameter spec. A front end does not
 offer a parameter without it to organizers. A new organizer-facing parameter,
 including any new pairing-option parameter, must set it in its `.params.yaml`.
+Omit it for internal and simulation-only values.
 
 ## Pairing logic
 
