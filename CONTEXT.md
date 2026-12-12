@@ -106,8 +106,9 @@ logic must pair only the `players` it is given, never
 ## Ruleset
 
 The plugin kind that owns one game's rules: which match reports are
-valid, how a match's winner is derived, the default Swiss pairing logic, whether seats get
-auto-balanced, and the playoff plan for a given `top_cut`. Selected by
+valid, how a match's winner is derived, the default Swiss pairing logic, whether and
+how seats get auto-balanced (`SEAT_BALANCING`, `assign_seats`), and the playoff plan for
+a given `top_cut`. Selected by
 `config.ruleset` (default `"CommanderRuleset"`); the discovery mechanism
 is identical to `IPairingLogic`/`IScoringLogic` — see that entry below.
 
