@@ -297,7 +297,7 @@ class PairingBracket(CommonPairing):
         # they dropped later, plus whoever it still has to place.
         first: Any = tour.rounds[final_swiss.seq + 1]  # pyright: ignore[reportAttributeAccessIssue]
         standings = tour.get_standings(final_swiss)  # pyright: ignore[reportAttributeAccessIssue]
-        out = final_swiss.dropped_players | first.disabled_players  # pyright: ignore[reportAttributeAccessIssue]
+        out = final_swiss.dropped_players | first.cut_players  # pyright: ignore[reportAttributeAccessIssue]
         placed = {
             p
             for p in standings

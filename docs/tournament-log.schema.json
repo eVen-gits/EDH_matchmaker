@@ -168,6 +168,8 @@
         "uid": { "$ref": "#/$defs/uid" },
         "dropped": { "$ref": "#/$defs/uidArray" },
         "disabled": { "$ref": "#/$defs/uidArray" },
+        "disabled_before_cut": { "$ref": "#/$defs/uidArray" },
+        "cut": { "$ref": "#/$defs/uidArray" },
         "byes": { "$ref": "#/$defs/uidArray" },
         "game_loss": { "$ref": "#/$defs/uidArray" },
         "seed": { "type": "integer", "description": "Seed this round was paired with. Absent before format 1.4." },

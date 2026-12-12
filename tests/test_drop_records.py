@@ -45,6 +45,13 @@ def names(*players):
     return frozenset(p.name for p in players)
 
 
+def without_cuts(data):
+    """The log as a version before the saved cuts wrote it."""
+    for r in data["rounds"]:
+        r.pop("disabled_before_cut", None)
+        r.pop("cut", None)
+
+
 def reload(t):
     data = json.loads(json.dumps(t.serialize()))
     Tournament.CACHE.clear()
@@ -90,7 +97,7 @@ class TestRoundRecords(unittest.TestCase):
         t.disable_player(b)
         self.assertTrue(t.delete_round(t.tour_round))
         self.assertEqual(t.tour_round.dropped_players, {a})
-        self.assertFalse(t.tour_round.disabled_players)  # the cut went with it
+        self.assertEqual(t.tour_round.disabled_players, {b})  # the cut went with it
         self.assertFalse(t.rounds[0].dropped_players)
 
     def test_deleted_swiss_round_keeps_players_disabled_by_hand(self):
@@ -102,7 +109,161 @@ class TestRoundRecords(unittest.TestCase):
         self.assertEqual(t.tour_round.disabled_players, {a})
 
 
+class TestDisabledByHand(unittest.TestCase):
+    """A choice made between opening a round and its first pairing stands."""
+
+    def correct_last_swiss_round(self, t, keep):
+        """Turns Swiss results over, as reports of the previous round, until
+        one pairs the playoff round again. Keeps the tables of `keep`."""
+        live = t.tour_round
+        pods = list(live._pods)
+        for pod in t.previous_round(live).pods:
+            if keep & set(pod.players):
+                continue
+            (loser,) = set(pod.players) - set(pod.result)
+            t.report_match(
+                pod, t.ruleset.report_from_winners(pod, frozenset({loser.uid}))
+            )
+            if live._pods != pods:
+                return
+        self.fail("no correction changed the field")
+
+    def test_disabled_seed_stays_out_after_a_correction(self):
+        for reloaded in (False, True):
+            with self.subTest(reloaded=reloaded):
+                t, s = bracket(4)
+                t.new_round()
+                t.disable_player(s[1])
+                t.create_pairings()
+                self.assertEqual(tables(t), {names(s[0], s[4]), names(s[2], s[3])})
+                if reloaded:
+                    t = reload(t)
+                out = next(p for p in t.players if p.uid == s[1].uid)
+                self.correct_last_swiss_round(t, {out})
+                self.assertIn(out, t.tour_round.disabled_players)
+                self.assertIsNone(out.pod(t.tour_round))
+                self.assertEqual(len(t.tour_round.active_players), 4)
+
+    def test_old_log_with_a_player_disabled_by_hand(self):
+        """Older versions saved the choice in the previous round too."""
+        t, s = bracket(4)
+        t.disable_player(s[1])
+        t.create_pairings()
+        data = json.loads(json.dumps(t.serialize()))
+        without_cuts(data)
+        expected = {names(s[0], s[4]), names(s[2], s[3])}
+        Tournament.CACHE.clear()
+        t = Tournament.inflate(data)
+        t.reset_pods()
+        t.create_pairings()
+        self.assertEqual(tables(t), expected)
+        self.assertTrue(t.delete_round(t.tour_round))
+        self.assertEqual({p.name for p in t.tour_round.disabled_players}, {s[1].name})
+
+    def test_enabled_seed_stays_in_after_a_bench(self):
+        t, s = bracket(4)
+        t.disable_player(s[1])
+        t.new_round()
+        t.disable_player(s[1], set_disabled=False)
+        t.create_pairings()
+        t.bench_players([s[0]])
+        t.create_pairings()
+        self.assertEqual(tables(t), {names(s[0], s[3]), names(s[1], s[2])})
+        self.assertNotIn(s[1], t.tour_round.disabled_players)
+        win_higher_seeds(t, s)
+        t.create_pairings()
+        self.assertEqual(tables(t), {names(s[0], s[1])})
+
+    def test_deleted_paired_round_keeps_the_choice(self):
+        for ruleset, cut in (("Mtg1v1Ruleset", 4), ("CatanRuleset", 0)):
+            with self.subTest(ruleset=ruleset):
+                t, s = event(ruleset, 16, 3, cut)
+                if not cut:
+                    t.config.n_rounds = 4
+                t.new_round()
+                t.disable_player(s[1])
+                if not cut:
+                    t.disable_player(s[2:5])  # 12 players left: full tables
+                t.create_pairings()
+                self.assertTrue(t.delete_round(t.tour_round))
+                expected = {s[1]} if cut else set(s[1:5])
+                self.assertEqual(t.tour_round.disabled_players, expected)
+
+    def test_retry_after_a_failed_pairing_keeps_the_choice(self):
+        t, s = event("CatanRuleset", 16, 2)
+        t.config.n_rounds = 3
+        t.config.allow_bye = False
+        t.new_round()
+        t.disable_player(s[:11])  # five players: tables of 3-4 cannot seat them
+        with self.assertRaises(ValueError):
+            t.create_pairings()
+        t.disable_player(s[11])
+        t.create_pairings()
+        self.assertEqual(tables(t), {names(*s[12:])})
+
+    def test_deleting_a_later_playoff_round_keeps_the_earlier_cut_apart(self):
+        t, s = bracket(8)
+        t.create_pairings()
+        win_higher_seeds(t, s)
+        t.create_pairings()
+        t.delete_round(t.tour_round)
+        t.tour_round.reset_pods()
+        t.disable_player(s[1])
+        t.create_pairings()
+        self.assertEqual(t.tour_round.active_players, {s[0], *s[2:9]})
+
+
 class TestPlayoffDrops(unittest.TestCase):
+    def test_dropped_seed_gets_no_slot_in_a_small_field(self):
+        """Same bracket as when the player drops before the round is opened."""
+
+        def before(t, p):
+            t.drop_player(p)
+
+        def opened(t, p):
+            t.new_round()
+            t.drop_player(p)
+
+        def paired_again(t, p):
+            t.create_pairings()
+            t.reset_pods()
+            t.drop_player(p)
+
+        # Indices into the standings: the seeds below the dropped one move up.
+        cases = {
+            4: {(2, 3)},
+            8: {(4, 5), (3, 6), (2, 7)},
+        }
+        for n, pairs in cases.items():
+            for steps in (before, opened, paired_again):
+                with self.subTest(n=n, steps=steps.__name__):
+                    t, s = event("Mtg1v1Ruleset", n, 2, n)
+                    steps(t, s[1])
+                    t.create_pairings()
+                    self.assertEqual(
+                        tables(t), {names(s[a], s[b]) for a, b in pairs}
+                    )
+                    self.assertEqual(t.tour_round.byes, {s[0]})
+                    if n == 8:
+                        left = [s[0], *s[2:]]
+                        win_higher_seeds(t, s)
+                        t = reload(t)
+                        t.create_pairings()
+                        self.assertEqual(
+                            tables(t),
+                            {names(left[0], left[3]), names(left[1], left[2])},
+                        )
+
+    def test_benched_finalist_who_is_disabled_keeps_the_slot(self):
+        t, s = bracket(4)
+        t.create_pairings()
+        t.bench_players(s[:4])
+        t.manual_pod([s[0]])
+        t.disable_player(s[1])
+        t.create_pairings()
+        self.assertEqual(tables(t), {names(s[0], s[3])})
+        self.assertEqual(t.tour_round.byes, {s[2]})
+
     def test_seed_drops_after_the_quarterfinals(self):
         t, s = bracket(8)
         t.create_pairings()
@@ -119,6 +280,7 @@ class TestPlayoffDrops(unittest.TestCase):
         win_higher_seeds(t, s)
         t.drop_player(s[1])
         data = json.loads(json.dumps(t.serialize()))
+        without_cuts(data)
         for r in data["rounds"]:
             r["dropped"] = [str(s[1].uid)]
         expected = names(s[0], s[3]), names(s[2])
@@ -135,6 +297,7 @@ class TestPlayoffDrops(unittest.TestCase):
         t, _ = event("CommanderRuleset", 20, 2, 4)
         t.create_pairings()
         data = json.loads(json.dumps(t.serialize()))
+        without_cuts(data)
         for r in data["rounds"]:
             del r["seed"]
         Tournament.CACHE.clear()

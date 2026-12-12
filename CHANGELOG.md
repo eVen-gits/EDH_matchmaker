@@ -95,6 +95,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   round paired the wrong players; the bracket now keeps its seeds. Deleting a
   round keeps the players who dropped during it dropped. A round created while
   the GUI shows an earlier round takes over the last round's record.
+- A player disabled or enabled by hand stays so when the round is paired again
+  or deleted. The log saves the round's own cut apart from them
+  (`rounds[].disabled_before_cut` and `rounds[].cut`).
 - Pairing a Catan field that tables of 3-4 cannot seat (1, 2 or 5 players)
   raised a raw `max() iterable argument is empty`; it now raises a
   `ValueError` that says how many players cannot be seated.
