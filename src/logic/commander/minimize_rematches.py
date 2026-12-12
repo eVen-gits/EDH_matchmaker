@@ -86,10 +86,12 @@ def entrants(tour_round: IRound, preferred_size: int) -> dict[Any, Entrant]:
             for seat, uid in enumerate(seated, 1):
                 e = facts[uid]
                 others = [u for u in seated if u != uid]
-                e.played += 1
                 e.seats[seat] += 1
                 e.opponents += others
                 e.short += len(seated) < preferred_size
+                if uid in r._game_loss:
+                    continue
+                e.played += 1
                 if uid in winners:
                     if len(winners) == 1:
                         e.wins += 1

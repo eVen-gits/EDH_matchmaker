@@ -156,6 +156,28 @@ class TestRecords(unittest.TestCase):
         self.assertGreater(facts[winner.uid].record, facts[drawers[0].uid].record)
         self.assertEqual(facts[drawers[0].uid].draws, 1)
 
+    def test_game_loss_at_a_table_is_one_lost_round(self):
+        tour = event(12)
+        r = pair(tour)
+        won, drawn, lost = r.pods
+        tour.report_win(won.players[0])
+        tour.report_draw(drawn.players)
+        tour.report_win(lost.players[0])
+        penalized = [won.players[0], drawn.players[0], lost.players[1]]
+        tour.toggle_game_loss(penalized)
+        tour.new_round()
+        facts = entrants(tour.tour_round, 4)
+        for p in penalized:
+            with self.subTest(player=p.name):
+                self.assertEqual(p.result(r), p.EResult.LOSS)
+                e = facts[p.uid]
+                self.assertEqual((e.wins, e.draws, e.played), (0, 0, 1))
+                self.assertEqual(e.beaten, set())
+                self.assertEqual(len(e.opponents), 3)
+                self.assertEqual(e.seats.total(), 1)
+        self.assertEqual(facts[lost.players[0].uid].wins, 1)
+        self.assertEqual(facts[drawn.players[1].uid].draws, 1)
+
     def test_scoring_logic_does_not_change_the_pairing(self):
         """Also: it runs under wager scoring, where points are not steps."""
         kwargs = dict(n=22, rounds=4, seat_rule="seat_counts")
