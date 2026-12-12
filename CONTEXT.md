@@ -207,9 +207,9 @@ receives bye points instead of playing.
 
 **Lives in:** `src/core.py` (`TournamentConfiguration.allow_bye`,
 `max_byes`)
-**Invariant:** `max_byes` caps how many byes a single player can receive
-across the tournament — exceeding it changes pairing behavior, it isn't just
-a display limit.
+**Invariant:** `max_byes` caps the byes one Swiss round may give, not the byes
+one player gets across the tournament — exceeding it changes pairing
+behavior, it isn't just a display limit.
 
 ## `IHashable` / `CACHE`
 

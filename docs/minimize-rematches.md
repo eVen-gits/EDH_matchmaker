@@ -68,9 +68,9 @@ A small field can also leave rematches that no swap fixes. Do not promise "no
 rematches".
 
 Players already at a table (hand-filled tables, round repair) stay there; only
-the free seats are paired. Table numbers then follow the engine's usual order
-(average points and table preferences). The same seeds and inputs give the same
-tables.
+the free seats are paired. Those tables keep their numbers; new tables follow
+the engine's usual order (average points and table preferences). The same seeds
+and inputs give the same tables.
 
 ## Seat rule `seat_counts`
 

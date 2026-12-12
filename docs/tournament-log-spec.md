@@ -267,7 +267,7 @@ draw, or a pending game).
 | `allow_bye` | bool | If `true`, a leftover player can receive a bye instead of a pod. |
 | `snake_pods` | bool | **Deprecated** (read, never written): old logs used this to choose round 2's Swiss pairing. Round 2 is always `PairingSnake` now (`CommanderRuleset.swiss_pairing_logic`); a reader encountering `snake_pods: false` in an old file should treat round 2 as `PairingDefault` instead (this implementation pins it via `pairing_rounds[1].logic` on load). Absent in files written by this version. |
 | `n_rounds` | int | Number of Swiss rounds. |
-| `max_byes` | int | Maximum number of byes one player can receive across the tournament. |
+| `max_byes` | int | Most byes a Swiss round may give when `allow_bye` is `true`, counting the byes already given when late players are paired into it. It does not limit the byes one player gets across the tournament. |
 | `auto_export` | bool | If `true`, the writer also produces the plain-text exports described in [Adjacent outputs](#adjacent-outputs-not-part-of-this-format). Does not affect this JSON format. |
 | `standings_export` | object | See below. |
 | `global_wr_seats` | array of float | `CommanderRuleset` only; optional, default in `CommanderConfiguration` (`src/logic/commander/rules.py`). Win rate per seat, seat 1 first; `1 - sum` is the draw rate. Drives simulated results and seat balancing. Older writers stored it for every ruleset; other rulesets ignore it. |
@@ -978,7 +978,8 @@ own. Unlike `PairingDefault`'s greedy pod-fill, it computes a maximum-weight
 perfect matching (a graph matching, not a sort-and-place): free players,
 any single-player ("anchored") pods, and enough dummy bye slots to cover
 the field become graph nodes, and the matching that maximizes total edge
-weight becomes the round's pairings. Weights are chosen so the priorities
+weight becomes the round's pairings. With more open tables than free players,
+the matching is not perfect: some single-player tables stay open. Weights are chosen so the priorities
 are strictly lexicographic: give any bye to a player with the fewest byes
 so far, and among those to one in the lowest score group, first; then avoid
 a rematch; then minimize the total squared (pair-down) score-group gap;
@@ -999,12 +1000,15 @@ follows and the class's own docstring for the exact weight formula.
 Single-elimination top-cut pairing (`src/logic/mtg/matching.py`), chosen
 automatically by stage from the ruleset's playoff plan - never a user's
 explicit `pairing_rounds` choice, and reads no parameters. The bracket is
-seeded once, from the standings as of the last Swiss round, filtered to
-players still active when the first playoff round was created, and is
-never reseeded afterward: a later stage's pairings are a pure function of
-that fixed seed list and who is still active. A seed whose bracket
+seeded from the standings as of the last Swiss round, filtered to that
+round's active players, and is not reseeded by playoff results. A drop
+during the playoffs can still change this seed list and move lower seeds
+up. A seed whose bracket
 opponent has since dropped, or does not exist because the field was
-smaller than `top_cut`, gets a bye and advances instead of being paired.
+smaller than `top_cut`, gets a bye and advances instead of being paired;
+`max_byes` does not limit these byes. When a round under way is paired again,
+an unassigned finalist can only join their own bracket opponent's table; if it
+has no open seat, pairing raises a `ValueError`.
 
 ### `PairingCatanPrelim`
 
