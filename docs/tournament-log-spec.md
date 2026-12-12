@@ -270,7 +270,7 @@ draw, or a pending game).
 | `auto_export` | bool | If `true`, the writer also produces the plain-text exports described in [Adjacent outputs](#adjacent-outputs-not-part-of-this-format). Does not affect this JSON format. |
 | `standings_export` | object | See below. |
 | `global_wr_seats` | array of float | `CommanderRuleset` only; optional, default in `CommanderConfiguration` (`src/logic/commander/rules.py`). Win rate per seat, seat 1 first; `1 - sum` is the draw rate. Drives simulated results and seat balancing. Older writers stored it for every ruleset; other rulesets ignore it. |
-| `seat_rule` | string | `CommanderRuleset` only; optional, default `"average_seat"`. How Swiss tables are put in seat order: `average_seat` or `seat_counts`. See [Minimize rematches](minimize-rematches.md#seat-rule-seat_counts). A reader that predates it ignores it and seats by `average_seat`. |
+| `seat_rule` | string | `CommanderRuleset` only; optional, default `"average_seat"`. The tournament-wide way Swiss tables are put in seat order: `average_seat` or `seat_counts`. A round may override it with `pairing_rounds[].ruleset_params.seat_rule`; what seated each round is `rounds[].seat_rule`. See [Seat rule](#seat-rule). A reader that predates it ignores it and seats by `average_seat`. |
 | `match_wr_seats` | array of float | `Mtg1v1Ruleset` only; optional, default in `Mtg1v1Configuration` (`src/logic/mtg/rules.py`). Relative chance each seat (play, draw) wins a decided simulated match. |
 | `match_draw_rate` | float | `Mtg1v1Ruleset` only; optional, default in `Mtg1v1Configuration`. Chance a simulated Swiss match ends drawn (playoff matches never draw). |
 | `seat_win_rates` | array of float | `CatanRuleset` only; optional, default in `CatanConfiguration` (`src/logic/catan/rules.py`). Relative chance each seat (play order, first player first) wins a simulated game; a 3-player pod uses the first three entries. |
@@ -327,6 +327,7 @@ Each entry in the top-level `rounds` array:
 | `byes` | array of string (UUID) | Players who received a bye this round instead of a pod. |
 | `game_loss` | array of string (UUID) | Players who received a game loss this round. |
 | `seed` | integer | Optional. The seed this round was paired with. Absent before format `1.4`, and for a round not paired yet. See [Reproducibility](#reproducibility). |
+| `seat_rule` | string | Optional, `CommanderRuleset` Swiss rounds only. The seat rule that seated this round: `average_seat` or `seat_counts`. See [Seat rule](#seat-rule). |
 | `pods` | array of object | The pods played this round. See [Pod objects](#pod-objects). |
 
 ### Pod objects
@@ -882,6 +883,21 @@ logics selectable for its Swiss rounds, each with the pod sizes it supports
 offer a parameter without it to organizers. A new organizer-facing parameter,
 including any new pairing-option parameter, must set it in its `.params.yaml`.
 Omit it for internal and simulation-only values.
+
+## Seat rule
+
+`CommanderRuleset` only. A Swiss round's tables are put in seat order by the
+first of these that is set:
+
+1. `config.pairing_rounds[i].ruleset_params.seat_rule`, for round `i`
+2. `config.seat_rule`
+3. `average_seat`
+
+The writer records the rule that seated a round as `rounds[i].seat_rule`. That
+field, not `config`, says how an earlier round was seated: `config` may have
+changed since. It is absent on playoff rounds, on rounds no rule seated (for
+example, not yet paired), under other rulesets, and in files written before it
+existed. A round repair keeps the recorded rule.
 
 ## Pairing logic
 

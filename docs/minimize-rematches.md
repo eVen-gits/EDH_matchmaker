@@ -15,8 +15,17 @@ TournamentConfiguration(
 )
 ```
 
-The pairing logic is chosen per round, also in the configuration dialog. The
-dialog has no control for the seat rule and keeps the tournament's value.
+The pairing logic and the seat rule are chosen per Swiss round, also in the
+configuration dialog. `seat_rule` above is the value of every round that sets
+none of its own. To set one round's rule:
+
+```python
+{"logic": "PairingDefault", "ruleset_params": {"seat_rule": "average_seat"}}
+```
+
+A change applies to rounds paired after it. Each round in the saved log records
+the rule that seated it (`rounds[i].seat_rule`, see the
+[log format](tournament-log-spec.md#seat-rule)).
 
 | Mode | What it does |
 |---|---|

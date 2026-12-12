@@ -514,17 +514,23 @@ class IRuleset(ABC):
         cls.DEFAULT_PARAMS = {n: s.default for n, s in cls.PARAM_SPEC.items()}
         cls.SETUP_PROFILE = load_setup_profile(cls)
 
+    def round_defaults(self, config: ITournamentConfiguration) -> dict[str, Any]:
+        """The values of a round that overrides nothing: the class defaults,
+        except that a param named like a config field (Commander's seat_rule)
+        takes the tournament's value."""
+        return {k: getattr(config, k, v) for k, v in self.DEFAULT_PARAMS.items()}
+
     def params(self, tour_round: IRound) -> dict[str, Any]:
-        """This round's ruleset params: overrides on top of the class
-        defaults. Cold path only (call once, not per player/pod)."""
+        """This round's ruleset params: overrides on top of round_defaults.
+        Cold path only (call once, not per player/pod)."""
         config = tour_round.tour.config  # type: ignore[attr-defined]
-        return {**self.DEFAULT_PARAMS, **config.ruleset_overrides(tour_round)}
+        return {**self.round_defaults(config), **config.ruleset_overrides(tour_round)}
 
     def _param(self, tour_round: IRound, key: str) -> Any:
         """Single-param lookup with no allocation - for a hot path."""
         config = tour_round.tour.config  # type: ignore[attr-defined]
         overrides = config.ruleset_overrides(tour_round)
-        return overrides.get(key, self.DEFAULT_PARAMS[key])
+        return overrides.get(key, getattr(config, key, self.DEFAULT_PARAMS[key]))
 
     def assign_seats(self, pod: IPod) -> None:
         """Puts pod's players in seat order. Called only if SEAT_BALANCING.

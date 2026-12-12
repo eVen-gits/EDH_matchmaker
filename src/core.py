@@ -2230,8 +2230,10 @@ class Tournament(ITournament):
 
         layout = {pod: list(pod._players) for pod in live.pods}
         byes = set(live._byes)
+        seat_rule = live.seat_rule
 
         def restore() -> None:
+            live.seat_rule = seat_rule
             for pod, uids in layout.items():
                 pod._players[:] = uids
             live._byes.clear()
@@ -2360,6 +2362,9 @@ class Tournament(ITournament):
         try:
             live.logic.make_pairings(live, cast(set[IPlayer], free), pods)
             if live.seq < self.config.n_rounds and self.ruleset.SEAT_BALANCING:
+                live.seat_rule = live.seat_rule or self.ruleset.params(live).get(
+                    "seat_rule"
+                )
                 for pod in pods:
                     self.ruleset.assign_seats(pod)
         finally:
@@ -3945,6 +3950,9 @@ class Round(IRound):
         self.seq: int = seq
         self.stage: Round.Stage = stage
         self.seed: int | None = seed
+        # The seat rule that seated this round; None if none did, or the
+        # ruleset has none (see the seat_rule ruleset param).
+        self.seat_rule: str | None = None
         self._digest: str | None = None  # input_digest() while pairing
 
         self._pods: list[UUID] = list()
@@ -4222,6 +4230,7 @@ class Round(IRound):
         # if any([not pod.done for pod in pods]):
         #    return False
         self._byes.clear()
+        self.seat_rule = None
         for pod in pods:
             self.remove_pod(pod)
         return True
@@ -4340,6 +4349,8 @@ class Round(IRound):
             self.logic.make_pairings(self, cast(set[IPlayer], self.unassigned), pods)
 
             if self.seq < self.tour.config.n_rounds and self.tour.ruleset.SEAT_BALANCING:
+                ruleset = self.tour.ruleset
+                self.seat_rule = ruleset.params(self).get("seat_rule")
                 for pod in self.pods:
                     self.tour.ruleset.assign_seats(pod)
         finally:
@@ -4591,7 +4602,11 @@ class Round(IRound):
             "byes": [str(p) for p in self._byes],
             "game_loss": [str(p) for p in self._game_loss],
             "pods": [pod.serialize() for pod in self.pods],
-        } | ({} if self.seed is None else {"seed": self.seed})
+        } | {
+            k: v
+            for k, v in (("seed", self.seed), ("seat_rule", self.seat_rule))
+            if v is not None
+        }
 
     @classmethod
     def inflate(cls, tour: Tournament, data: dict[str, Any]) -> Round:
@@ -4624,6 +4639,7 @@ class Round(IRound):
                 game_loss={UUID(x) for x in data["game_loss"]},
                 seed=data.get("seed"),
             )
+        new_round.seat_rule = data.get("seat_rule")
         pods = [Pod.inflate(new_round, pod) for pod in data["pods"]]
         new_round._pods = [pod.uid for pod in pods]
         new_round.refresh_player_location_map()

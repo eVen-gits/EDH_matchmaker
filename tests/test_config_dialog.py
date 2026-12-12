@@ -235,6 +235,23 @@ class TestConfigDialogRuleset(unittest.TestCase):
             {2: {"ruleset_params": {"games_to_win": 3}}},
         )
 
+    def test_seat_rule_rows_start_from_the_tournament_value(self):
+        dlg, parent = self._dialog(seat_rule="seat_counts", n_rounds=2)
+        self.assertEqual(dlg._ruleset_forms[1].values(), {"seat_rule": "seat_counts"})
+        combo = dlg._ruleset_forms[1]._fields["seat_rule"]
+        combo.setCurrentIndex(combo.findData("average_seat"))
+        dlg.ui.cb_topCut.setCurrentIndex(
+            dlg.ui.cb_topCut.findData(TournamentConfiguration.TopCut.TOP_4)
+        )
+        self.assertEqual(dlg._playoff_forms, {})
+
+        dlg.apply_choices()
+
+        self.assertEqual(
+            [r["ruleset_params"] for r in parent.core.config.pairing_rounds],
+            [{}, {"seat_rule": "average_seat"}],
+        )
+
     def test_edit_mode_keeps_ruleset_and_export_fields(self):
         t = Tournament(
             TournamentConfiguration(ruleset="Mtg1v1Ruleset", auto_export=False)

@@ -1,0 +1,13 @@
+seat_rule:
+  audience: organizer
+  swiss_only: true
+  default: average_seat
+  type: str
+  choices: [average_seat, seat_counts]
+  label: Seat rule
+  description: >
+    How this round's tables are put in seat order. average_seat: players whose
+    past seats were worst, by seat win rate, sit earlier. seat_counts: seat 1
+    goes to someone who has had it least, then everyone's seat counts are
+    evened. A round that sets none uses the tournament's seat_rule. Swiss
+    rounds only.

@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The Commander seat rule can be set per Swiss round
+  (`pairing_rounds[i].ruleset_params.seat_rule`); `config.seat_rule` is the
+  value for rounds that set none. Saved logs record the rule that seated each
+  round (`rounds[i].seat_rule`). `param_catalog` lists it under the ruleset's
+  `params`, and every parameter spec has a new `swiss_only` key. See
+  `docs/tournament-log-spec.md`.
 - `python -m src.param_catalog` lists, per ruleset, the pairing logics an
   organizer can pick for a Swiss round and their pod sizes (`pairing_logics`).
   Every parameter spec has an `audience` key: `organizer` for a setting to
