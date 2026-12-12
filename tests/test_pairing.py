@@ -2,12 +2,14 @@ import unittest
 import random
 import pytest
 from itertools import product
+from unittest.mock import patch
 
 from faker import Faker
 
 from src.core import (
     Log,
     Player,
+    Pod,
     Round,
     Tournament,
     TournamentAction,
@@ -590,3 +592,26 @@ class TestPodSizeCompatibility(unittest.TestCase):
             if e.level == Log.Level.WARNING and "does not support" in e.msg
         ]
         self.assertTrue(warnings, "expected a pod-size compatibility warning")
+
+
+class TestSmallPodPenaltyNoPodRepr(unittest.TestCase):
+    """Round 3+ with a 3-pod must not render a Pod while scoring.
+
+    ``Pod.__repr__`` prints every player (and recomputes standings); some
+    CPython releases call ``repr()`` on a non-member in ``x in SomeEnum``.
+    """
+
+    def test_round_3_pairing_does_not_call_pod_repr(self):
+        for n in (7, 11):
+            with self.subTest(players=n):
+                t = Tournament(TournamentConfiguration(auto_export=False))
+                t.new_round()
+                t.add_player([f"P{i}" for i in range(n)])
+                for _ in range(2):
+                    t.create_pairings()
+                    t.random_results()
+                    t.new_round()
+                with patch.object(
+                    Pod, "__repr__", side_effect=AssertionError("Pod.__repr__ called")
+                ):
+                    t.create_pairings()
