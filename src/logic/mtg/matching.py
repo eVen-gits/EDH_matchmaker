@@ -35,18 +35,13 @@ class Pairing1v1(CommonPairing):
         tour = tour_round.tour
         standings = tour.get_standings(tour_round)  # pyright: ignore[attr-defined]
 
-        anchored_pods = [pod for pod in pods if len(pod.players) == 1][: len(players)]
+        anchored_pods = [pod for pod in pods if len(pod.players) == 1]
         anchored_players = [pod.players[0] for pod in anchored_pods]
         empty_pods = [pod for pod in pods if len(pod.players) == 0]
         free_players = list(players)
 
         capacity = 2 * len(empty_pods) + len(anchored_pods)
-        n_byes = len(free_players) - capacity
-        if n_byes < 0:
-            raise ValueError(
-                f"No valid 1v1 pairing: {len(free_players)} unpaired players "
-                f"exceed the available pod capacity ({capacity})."
-            )
+        n_byes = max(0, len(free_players) - capacity)
 
         player_nodes = free_players + anchored_players
         free_set = set(free_players)
@@ -121,7 +116,8 @@ class Pairing1v1(CommonPairing):
         # player (whose hash is a Python method).
         nodes: list[Any] = [*ordered_players, *bye_nodes]
         n_ordered = len(ordered_players)
-        expected = set(ordered_players) | set(bye_nodes)
+        # With more open tables than free players, some tables stay open.
+        expected = free_set | set(bye_nodes)
 
         def solve() -> list[tuple[Any, Any]]:
             graph: Any = nx.Graph()
@@ -213,7 +209,7 @@ class Pairing1v1(CommonPairing):
                 if u in g and v in g
             ):
                 matching = solve()
-        if {n for pair in matching for n in pair} != expected:
+        if not expected <= {n for pair in matching for n in pair}:
             raise ValueError(
                 "No valid 1v1 pairing: the field could not be fully matched."
             )
@@ -275,13 +271,14 @@ class PairingBracket(CommonPairing):
     offered to the user (SELECTABLE = False) - so it ships no sidecar. The
     bracket is seeded once, at the cut, and never reseeded: every stage
     recomputes the same seed list from the final Swiss standings, filtered
-    to players who were still active when the first playoff round was
-    created (a player who dropped or was disabled before the cut does not
-    occupy a bracket slot - see Round.disable_topcut).
+    to its active players (a player who dropped or was disabled before the
+    cut does not occupy a bracket slot - see Round.disable_topcut). A drop
+    during the playoffs still changes that list.
     """
 
     IS_COMPLETE = True
     SELECTABLE = False
+    WALKOVER_BYES = True
     SUPPORTED_POD_SIZES = (2,)
 
     def make_pairings(
@@ -295,15 +292,9 @@ class PairingBracket(CommonPairing):
 
         final_swiss = tour.final_swiss_round  # pyright: ignore[reportAttributeAccessIssue]
         assert final_swiss is not None  # a playoff round always follows Swiss
-        # final_swiss.active_players, not the first playoff round's: once
-        # playoffs begin, final_swiss is never t.tour_round again, so
-        # nothing can add a later drop to its _dropped set - it stays a
-        # true snapshot of who was still active right when the cut was
-        # made. The first playoff round's own _dropped, by contrast, keeps
-        # growing every time someone drops while it is the current round
-        # (e.g. after the QF is paired but before the SF), which would
-        # otherwise shrink the seed list on a later PairingBracket call and
-        # break the fixed bracket.
+        # final_swiss.active_players stands for who was active at the cut. It
+        # is not a snapshot: rounds share one _dropped set, so a drop during
+        # the playoffs also shrinks this seed list and moves lower seeds up.
         eligible_at_cut = final_swiss.active_players  # pyright: ignore[reportAttributeAccessIssue]
         full_standings = tour.get_standings(final_swiss)  # pyright: ignore[reportAttributeAccessIssue]
         seeds = [p for p in full_standings if p in eligible_at_cut][:n]
@@ -370,6 +361,11 @@ class PairingBracket(CommonPairing):
                         "is at a table with no open seat."
                     )
             seating.append((pod, free))
+
+        unplaced = players - set(byes) - {p for _, free in seating for p in free}
+        if unplaced:
+            names = ", ".join(sorted(p.name for p in unplaced))  # pyright: ignore[reportAttributeAccessIssue]
+            raise ValueError(f"No valid bracket pairing: no bracket slot for {names}.")
 
         for p in byes:
             p.set_result(tour_round, IPlayer.EResult.BYE)

@@ -331,7 +331,8 @@ class PairingTopCut(CommonPairing):
     def advance_topcut(self, tour_round: IRound, standings: list[IPlayer]) -> None:
         n_byes = self._BYES[tour_round.stage.value]  # pyright: ignore[reportAttributeAccessIssue]
         for p in standings[:n_byes]:
-            p.set_result(tour_round, IPlayer.EResult.BYE)
+            if p.location(tour_round) == IPlayer.ELocation.UNASSIGNED:
+                p.set_result(tour_round, IPlayer.EResult.BYE)
 
     @override
     def make_pairings(

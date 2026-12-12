@@ -81,9 +81,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   already given this round), `create_pairings` raises a `ValueError` and
   changes no table or bye.
 - A late player can no longer take a finalist's place in the top cut, or make
-  the pairing of a top-cut round fail, also when a finalist has dropped.
+  the pairing of a top-cut round fail, also when a finalist has dropped or the
+  cut is larger than the field.
 - Pairing a 1v1 playoff round under way no longer deletes a table whose other
-  player was benched; a benched finalist returns to their opponent's table.
+  player was benched.
 - Pairing a round with more open seats than unassigned players no longer
   fails.
 - Pairing a Catan field that tables of 3-4 cannot seat (1, 2 or 5 players)

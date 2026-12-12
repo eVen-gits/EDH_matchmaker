@@ -256,6 +256,19 @@ class TestLateByes(LiveRoundTestCase):
         self.assertCountEqual([len(p) for p in r.pods], [2, 2, 2, 1])
         self.assertAllPlacedOnce(t, r)
 
+    def test_1v1_player_joins_the_open_table_without_a_rematch(self):
+        t = event(8, "Mtg1v1Ruleset")
+        r = play(t)
+        met, absent = r.pods[0].players
+        (returning,) = {*met.pod(t.rounds[0]).players} - {met}
+        t.bench_players(absent)
+        t.toggle_game_loss(absent)
+        (new,) = {*returning.pod(r).players} - {returning}
+        t.bench_players(returning)
+        self.assertTrue(t.create_pairings())
+        self.assertIs(returning.pod(r), new.pod(r))
+        self.assertEqual(r.pods[0].players, [met])
+
 
 class TestHandFilledTables(LiveRoundTestCase):
     def test_reported_hand_filled_table_stays(self):
@@ -400,6 +413,82 @@ class TestPlayoffs(LiveRoundTestCase):
                     [(pod.uid, set(pod._players)) for pod in r.pods], before
                 )
                 self.assertFalse(r.byes)
+
+    def seven_player_bracket(self):
+        """A quarterfinal of 7, not yet paired, and its seeds in order."""
+        t = event(7, "Mtg1v1Ruleset", rounds=2, top_cut=8)
+        t.create_pairings(1)
+        t.random_results()
+        t.create_pairings()
+        t.random_results()
+        t.new_round()
+        r = live(t)
+        self.assertEqual(r.stage.value, 8)
+        return t, r, t.get_standings(t.rounds[1])
+
+    def assertSevenPlayerBracket(self, r, seeds):
+        # A bracket of 8 pairs 1-8, 4-5, 2-7 and 3-6; there is no seed 8.
+        self.assertCountEqual(
+            [set(pod.players) for pod in r.pods],
+            [{seeds[a - 1], seeds[b - 1]} for a, b in ((4, 5), (2, 7), (3, 6))],
+        )
+        self.assertEqual(r.byes, {seeds[0]})
+
+    def test_bracket_walkover_bye_next_to_a_hand_filled_table(self):
+        t, r, seeds = self.seven_player_bracket()
+        t.manual_pod(seeds[3:5])
+        self.assertTrue(t.create_pairings())
+        self.assertSevenPlayerBracket(r, seeds)
+
+    def test_bracket_walkover_bye_is_given_again(self):
+        t, r, seeds = self.seven_player_bracket()
+        t.create_pairings()
+        t.toggle_bye(seeds[0])
+        self.assertTrue(t.create_pairings())
+        self.assertSevenPlayerBracket(r, seeds)
+
+    def test_late_player_does_not_join_a_cut_larger_than_the_field(self):
+        for ruleset, n, cut in (("Mtg1v1Ruleset", 7, 8), ("CommanderRuleset", 15, 16)):
+            with self.subTest(ruleset=ruleset):
+                t = event(n, ruleset, rounds=2, top_cut=cut)
+                t.create_pairings(1)
+                t.random_results()
+                r = play(t)
+                self.assertEqual(r.stage.value, cut)
+                before = tables(r)
+                (late,) = t.add_player("L")
+                self.assertTrue(t.create_pairings())
+                self.assertEqual(tables(r), before)
+                self.assertIn(late, r.disabled_players)
+
+    def seeded_byes(self, cut):
+        t = event(20, rounds=2, top_cut=cut)
+        t.create_pairings(1)
+        t.random_results()
+        r = play(t)
+        self.assertEqual(r.stage.value, cut)
+        return t, r, t.get_standings(t.rounds[1])[0]
+
+    def test_late_player_does_not_give_a_seed_their_bye_back(self):
+        t, r, seed = self.seeded_byes(7)
+        t.toggle_game_loss(seed)
+        before = tables(r)
+        t.add_player("L")
+        self.assertTrue(t.create_pairings())
+        self.assertEqual(tables(r), before)
+        self.assertEqual(r.game_loss, [seed])
+
+    def test_late_player_does_not_give_a_seated_seed_a_bye(self):
+        t, r, seed = self.seeded_byes(10)
+        pod, benched = r.pods[0], r.pods[0].players[0]
+        t.bench_players(benched)
+        t.move_player_to_pod(pod, seed)
+        t.toggle_bye(benched)
+        before = tables(r)
+        t.add_player("L")
+        self.assertTrue(t.create_pairings())
+        self.assertEqual(tables(r), before)
+        self.assertNotIn(seed, r.byes)
 
     def test_bracket_finalist_whose_seat_is_taken_is_refused(self):
         t, r = self.bracket()

@@ -4283,10 +4283,22 @@ class Round(IRound):
         if prev_round is not None and prev_round.stage == Round.Stage.SWISS:
             eligible = self.active_players | placed
             standings = [p for p in standings if p in eligible]
-        standings = sorted(standings, key=lambda p: p not in placed)
+        # A player who joined after the cut was made is never a finalist, even
+        # if the cut is larger than the field.
+        late = {
+            p
+            for p in standings
+            if self._pods
+            and prev_round is not None
+            and p not in placed
+            and prev_round.get_location_type(p) == Player.ELocation.UNASSIGNED
+        }
+        standings = sorted(
+            (p for p in standings if p not in late), key=lambda p: p not in placed
+        )
 
         # Disable players from bottom of standings until we reach top_cut size
-        for p in standings[self.stage.value : :]:
+        for p in [*standings[self.stage.value :], *late]:
             self.disable_player(p, set_disabled=True)
 
     def create_pairings(self, seed: int | None = None) -> None:
@@ -4375,13 +4387,16 @@ class Round(IRound):
         """The byes this pairing may reach, and those already given that count
         towards them.
 
-        On a round with seated tables the byes given before count, and a
-        playoff round has no byes besides its seeded ones.
+        On a round with seated tables the byes given before count. A playoff
+        round has no byes besides its seeded ones, unless its pairing logic
+        gives walkover byes, which have no limit.
         """
         config = self.tour.config
         limit = config.max_byes if config.allow_bye else 0
         if not any(len(pod) for pod in self.pods):
             return limit, 0
+        if self.logic.WALKOVER_BYES:
+            return len(self.unassigned), 0
         return (limit if self.stage == Round.Stage.SWISS else 0), len(self._byes)
 
     def _require_seats(self, pods: list[Pod]) -> None:
