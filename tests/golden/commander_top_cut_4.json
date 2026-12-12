@@ -303,6 +303,7 @@
       "uid": "POD0.3"
      }
     ],
+    "seat_rule": "average_seat",
     "seed": 20260101,
     "seq": 0,
     "stage": 0,
@@ -417,6 +418,7 @@
       "uid": "POD1.3"
      }
     ],
+    "seat_rule": "average_seat",
     "seed": 20260101,
     "seq": 1,
     "stage": 0,

@@ -24,7 +24,7 @@ class CommanderRuleset(IRuleset):
     """Commander's rules: one game per pod and the playoff plan.
 
     Save-format contracts: docs/tournament-log-spec.md, "Rulesets".
-    No params sidecar: this ruleset takes no parameters.
+    Per-round params: the sidecar `CommanderRuleset.params.yaml`.
     """
 
     IS_COMPLETE = True
@@ -57,7 +57,11 @@ class CommanderRuleset(IRuleset):
     }
 
     def assign_seats(self, pod: IPod) -> None:
-        if pod.tour_round.tour.config.seat_rule == "seat_counts":  # type: ignore[attr-defined]
+        tour_round = pod.tour_round  # type: ignore[attr-defined]
+        # The round's recorded rule wins: a repair keeps the rule it was
+        # seated by.
+        recorded = tour_round.seat_rule  # pyright: ignore[reportAttributeAccessIssue]
+        if (recorded or self._param(tour_round, "seat_rule")) == "seat_counts":
             assign_seats_by_count(pod)
         else:
             super().assign_seats(pod)

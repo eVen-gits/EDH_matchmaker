@@ -1953,8 +1953,8 @@ class TournamentConfigDialog(QDialog):
 
         Mirrors _build_round_param_form, but for the ruleset's own
         parameters (e.g. Mtg1v1Ruleset's games_to_win) rather than the
-        pairing logic's. A ruleset with no parameters (e.g. Commander)
-        leaves the holder empty and stores None.
+        pairing logic's. A ruleset with no parameters leaves the holder
+        empty and stores None.
         """
         holder_layout = holder.layout()
         assert holder_layout is not None  # created in _rebuild_pairing_rows
@@ -1962,7 +1962,10 @@ class TournamentConfigDialog(QDialog):
         self._ruleset_forms[seq] = None
         if ruleset is None or not ruleset.PARAM_SPEC:
             return
-        form = ParamForm(ruleset.PARAM_SPEC, {**ruleset.DEFAULT_PARAMS, **ruleset_seed})
+        form = ParamForm(
+            ruleset.PARAM_SPEC,
+            {**ruleset.round_defaults(self.core.config), **ruleset_seed},
+        )
         holder_layout.addWidget(form)
         self._ruleset_forms[seq] = form
 
@@ -1982,7 +1985,10 @@ class TournamentConfigDialog(QDialog):
         ruleset_name = self.ui.cb_ruleset.currentData()
         ruleset = Tournament.get_ruleset(ruleset_name) if ruleset_name else None
         top_cut = self.ui.cb_topCut.currentData()
-        if ruleset is None or not ruleset.PARAM_SPEC or not top_cut:
+        if ruleset is None or not top_cut:
+            return
+        spec = {n: s for n, s in ruleset.PARAM_SPEC.items() if not s.swiss_only}
+        if not spec:
             return
         configured = self.core.config.playoff_rounds
         for stage, _logic_name in ruleset.PLAYOFFS.get(int(top_cut), ()):
@@ -1993,7 +1999,7 @@ class TournamentConfigDialog(QDialog):
                 seed = configured.get(stage, {}).get("ruleset_params", {})
             box = QGroupBox(f"Top {stage}")
             vbox = QVBoxLayout(box)
-            form = ParamForm(ruleset.PARAM_SPEC, {**ruleset.DEFAULT_PARAMS, **seed})
+            form = ParamForm(spec, {**ruleset.round_defaults(self.core.config), **seed})
             vbox.addWidget(form)
             layout.addWidget(box)
             self._playoff_forms[stage] = form
@@ -2006,7 +2012,7 @@ class TournamentConfigDialog(QDialog):
             return {}
         ruleset_name = self.ui.cb_ruleset.currentData()
         ruleset = Tournament.get_ruleset(ruleset_name) if ruleset_name else None
-        defaults = ruleset.DEFAULT_PARAMS if ruleset else {}
+        defaults = ruleset.round_defaults(self.core.config) if ruleset else {}
         return {k: v for k, v in form.values().items() if defaults.get(k) != v}
 
     def select_log_location(self):

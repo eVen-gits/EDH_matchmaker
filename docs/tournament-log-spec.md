@@ -129,6 +129,7 @@ file now carries `format_version` `"1.4"`:
 - `rounds[].seed` and `generator.version` (see
   [Reproducibility](#reproducibility)). A file without round seeds still
   loads; its next pairing draws a new seed.
+- `rounds[].seat_rule` (see [Seat rule](#seat-rule)).
 
 ### Reproducibility
 
@@ -270,14 +271,14 @@ draw, or a pending game).
 | `auto_export` | bool | If `true`, the writer also produces the plain-text exports described in [Adjacent outputs](#adjacent-outputs-not-part-of-this-format). Does not affect this JSON format. |
 | `standings_export` | object | See below. |
 | `global_wr_seats` | array of float | `CommanderRuleset` only; optional, default in `CommanderConfiguration` (`src/logic/commander/rules.py`). Win rate per seat, seat 1 first; `1 - sum` is the draw rate. Drives simulated results and seat balancing. Older writers stored it for every ruleset; other rulesets ignore it. |
-| `seat_rule` | string | `CommanderRuleset` only; optional, default `"average_seat"`. How Swiss tables are put in seat order: `average_seat` or `seat_counts`. See [Minimize rematches](minimize-rematches.md#seat-rule-seat_counts). A reader that predates it ignores it and seats by `average_seat`. |
+| `seat_rule` | string | `CommanderRuleset` only; optional, default `"average_seat"`. The tournament-wide way Swiss tables are put in seat order: `average_seat` or `seat_counts`. A round may override it with `pairing_rounds[].ruleset_params.seat_rule`; what seated each round is `rounds[].seat_rule`. See [Seat rule](#seat-rule). A reader that predates it ignores it and seats by `average_seat`. |
 | `match_wr_seats` | array of float | `Mtg1v1Ruleset` only; optional, default in `Mtg1v1Configuration` (`src/logic/mtg/rules.py`). Relative chance each seat (play, draw) wins a decided simulated match. |
 | `match_draw_rate` | float | `Mtg1v1Ruleset` only; optional, default in `Mtg1v1Configuration`. Chance a simulated Swiss match ends drawn (playoff matches never draw). |
 | `seat_win_rates` | array of float | `CatanRuleset` only; optional, default in `CatanConfiguration` (`src/logic/catan/rules.py`). Relative chance each seat (play order, first player first) wins a simulated game; a 3-player pod uses the first three entries. |
 | `top_cut` | int | The playoff cut size. See [`top_cut` and `stage` values](#top_cut-and-stage-values). `0` means no playoff cut (Swiss only). |
 | `scoring_logic` | string | optional, default `"ScoringDefault"`. Which algorithm computes player points and standings tiebreakers. See [Scoring logic](#scoring-logic). |
 | `scoring_params` | object | optional, default `{}`. Parameters for whichever algorithm `scoring_logic` names - field names, types, and defaults are owned by that algorithm, not by this format. See [Scoring logic](#scoring-logic) for the fields each shipped algorithm reads. |
-| `pairing_rounds` | array of object | optional, default `[]`. The pairing configuration per Swiss round, one object per round: `{"logic": <name or null>, "params": {<field>: value}, "ruleset_params": {<field>: value}}`. `logic` is the pairing-logic name (or `null` / a missing/short list to use the ruleset's adaptive default - see [Rulesets](#rulesets)). `params` holds that pairing logic's overrides; a missing field uses the logic's default. `ruleset_params` holds the tournament's ruleset's overrides for this round (for example a per-round match format); a missing field uses the ruleset's default. A configured `logic` should support the tournament's `pod_sizes` - see [Pairing logic](#pairing-logic). Top-cut rounds ignore `logic`/`params`, but not `ruleset_params` - see `playoff_rounds`. |
+| `pairing_rounds` | array of object | optional, default `[]`. The pairing configuration per Swiss round, one object per round: `{"logic": <name or null>, "params": {<field>: value}, "ruleset_params": {<field>: value}}`. `logic` is the pairing-logic name (or `null` / a missing/short list to use the ruleset's adaptive default - see [Rulesets](#rulesets)). `params` holds that pairing logic's overrides; a missing field uses the logic's default. `ruleset_params` holds the tournament's ruleset's overrides for this round (for example a per-round match format); a missing field uses the ruleset's default, except `seat_rule` (see [Seat rule](#seat-rule)). A configured `logic` should support the tournament's `pod_sizes` - see [Pairing logic](#pairing-logic). Top-cut rounds ignore `logic`/`params`, but not `ruleset_params` - see `playoff_rounds`. |
 | `ruleset` | string | optional, default `"CommanderRuleset"`. Which class owns this tournament's game rules: match-report validation, match winners, and the playoff plan. See [Rulesets](#rulesets). |
 | `playoff_rounds` | object | optional, default `{}`. Ruleset param overrides per playoff stage, keyed by stage value as a string (see [`top_cut` and `stage` values](#top_cut-and-stage-values)): `{"<stage>": {"ruleset_params": {<field>: value}}}`. A stage not in the ruleset's current playoff plan is ignored. |
 
@@ -327,6 +328,7 @@ Each entry in the top-level `rounds` array:
 | `byes` | array of string (UUID) | Players who received a bye this round instead of a pod. |
 | `game_loss` | array of string (UUID) | Players who received a game loss this round. |
 | `seed` | integer | Optional. The seed this round was paired with. Absent before format `1.4`, and for a round not paired yet. See [Reproducibility](#reproducibility). |
+| `seat_rule` | string | Optional, `CommanderRuleset` Swiss rounds only. The seat rule that seated this round: `average_seat` or `seat_counts`. See [Seat rule](#seat-rule). |
 | `pods` | array of object | The pods played this round. See [Pod objects](#pod-objects). |
 
 ### Pod objects
@@ -856,8 +858,8 @@ To add a new scoring or pairing algorithm with tunable parameters:
    with `self._param(tour, "name")`.
 2. Add `<ClassName>.params.yaml` next to it. Each entry needs a `default` and a
    `description`. Optional keys: `type`, `min`, `max`, `step`, `label`,
-   `widget`, `choices`, `scale`, `suffix`, `visible_when`, `audience`
-   (see below).
+   `widget`, `choices`, `scale`, `suffix`, `visible_when`, `audience`,
+   `swiss_only` (see below).
    The config GUI generates a widget per entry from these fields, so the field
    appears with no GUI code. `widget` is inferred from `type` when omitted
    (`bool`->checkbox, `int`->spinbox, `float`->doublespinbox, `str`->lineedit,
@@ -881,7 +883,28 @@ logics selectable for its Swiss rounds, each with the pod sizes it supports
 `audience: organizer` is opt-in on every parameter spec. A front end does not
 offer a parameter without it to organizers. A new organizer-facing parameter,
 including any new pairing-option parameter, must set it in its `.params.yaml`.
-Omit it for internal and simulation-only values.
+Omit it for internal and simulation-only values. `swiss_only: true` marks a
+per-round ruleset parameter that playoff stages ignore; a front end offers it
+for Swiss rounds only.
+
+## Seat rule
+
+`CommanderRuleset` only. A Swiss round's tables are put in seat order by the
+first of these that is set:
+
+1. `config.pairing_rounds[i].ruleset_params.seat_rule`, for round `i`
+2. `config.seat_rule`
+3. `average_seat`
+
+The writer records the rule that seated a round as `rounds[i].seat_rule`. That
+field, not `config`, says how an earlier round was seated: `config` may have
+changed since. It is absent on playoff rounds, on rounds no rule seated (for
+example, not yet paired), under other rulesets, and in files written before it
+existed. A round repair seats by the recorded rule and never adds or changes
+the record.
+
+`config.seat_rule` is a fallback for existing logs and configs. It has no
+`audience`, so a front end offers organizers the per-round rule only.
 
 ## Pairing logic
 

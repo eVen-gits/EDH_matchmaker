@@ -39,6 +39,12 @@ do not offer a parameter with a null ``audience`` to organizers. A new
 organizer-facing parameter, including a pairing logic's, must set
 ``audience: organizer`` in its ``.params.yaml``.
 
+A ruleset's "params" are set per round (``pairing_rounds[i].ruleset_params``,
+``playoff_rounds[stage].ruleset_params``). One with ``swiss_only`` true (the
+Commander seat rule, Catan's eliminate_below_wins) is offered for Swiss rounds
+only. A round that sets none uses the config field of the same name, where
+there is one; that field is a fallback, with a null ``audience``.
+
 A ruleset's "pairing_logics" may name a class listed under another game's
 "pairing" (or under "common"). Offer one only if its "pod_sizes" is null or
 covers every pod size of the tournament.

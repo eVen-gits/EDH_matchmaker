@@ -100,11 +100,26 @@ class TestParamCatalog(unittest.TestCase):
             for field, spec in ruleset["config_fields"].items()
             if spec["audience"] == "organizer"
         }
-        self.assertEqual(marked, {"seat_rule"})
+        self.assertEqual(marked, set())
+        seat_rule = games["commander"]["rulesets"]["CommanderRuleset"]["params"]["seat_rule"]
+        self.assertEqual(seat_rule["audience"], "organizer")
         mode = games["commander"]["pairing"]["PairingMinimizeRematches"]["mode"]
         self.assertEqual(mode["audience"], "organizer")
         self.assertEqual(data["tournament"]["n_rounds"]["audience"], "organizer")
         self.assertIsNone(games["catan"]["scoring"]["ScoringCatan"]["draw_points"]["audience"])
+
+    def test_swiss_only_marks_params_playoffs_ignore(self):
+        marked = {
+            (name, param)
+            for game in catalog()["games"].values()
+            for name, ruleset in game["rulesets"].items()
+            for param, spec in ruleset["params"].items()
+            if spec["swiss_only"]
+        }
+        self.assertEqual(
+            marked,
+            {("CommanderRuleset", "seat_rule"), ("CatanRuleset", "eliminate_below_wins")},
+        )
 
 
 if __name__ == "__main__":

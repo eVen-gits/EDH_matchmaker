@@ -12,12 +12,12 @@ global_wr_seats:
     50+ player events in [2024-09-30; 2025-05-05].
 
 seat_rule:
-  audience: organizer
   default: average_seat
   type: str
   choices: [average_seat, seat_counts]
   label: Seat rule
   description: >
-    How Swiss tables are put in seat order. average_seat: players whose past
+    Seat rule of every Swiss round that sets none of its own. Organizers are
+    offered the per-round seat_rule instead. average_seat: players whose past
     seats were worst, by seat win rate, sit earlier. seat_counts: seat 1 goes
     to someone who has had it least, then everyone's seat counts are evened.

@@ -114,6 +114,8 @@ class ParamSpec:
     # "organizer" for a setting an organizer should choose; None for internal
     # and simulation-only values, which a front end should not offer.
     audience: str | None = None
+    # A per-round ruleset param that playoff stages ignore.
+    swiss_only: bool = False
 
 
 def _sidecar_path(cls: type, suffix: str = ".params.yaml") -> Path | None:
@@ -344,4 +346,5 @@ def _build_spec(path: Path, name: str, descriptor: Any) -> ParamSpec:
         default_from=default_from,
         choices_from=choices_from,
         audience=audience,
+        swiss_only=bool(descriptor.get("swiss_only", False)),
     )
