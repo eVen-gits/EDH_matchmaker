@@ -1,6 +1,7 @@
 # Parameters for PairingCatanPrelim. This file is the source of truth for the
 # algorithm's parameter names, defaults, ranges, and descriptions.
 rematch_penalty_exponent:
+  audience: organizer
   default: 2
   type: int
   min: 1
@@ -12,6 +13,7 @@ rematch_penalty_exponent:
     met.
 
 small_pod_penalty:
+  audience: organizer
   default: 10
   type: int
   min: 0

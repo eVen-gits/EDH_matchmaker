@@ -12,6 +12,7 @@ global_wr_seats:
     50+ player events in [2024-09-30; 2025-05-05].
 
 seat_rule:
+  audience: organizer
   default: average_seat
   type: str
   choices: [average_seat, seat_counts]

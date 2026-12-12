@@ -111,6 +111,9 @@ class ParamSpec:
     # Where the allowed values come from when they depend on runtime state,
     # e.g. "ruleset.PLAYOFFS" or "rulesets"; narrows any static `choices`.
     choices_from: str | None = None
+    # "organizer" for a setting an organizer should choose; None for internal
+    # and simulation-only values, which a front end should not offer.
+    audience: str | None = None
 
 
 def _sidecar_path(cls: type, suffix: str = ".params.yaml") -> Path | None:
@@ -243,6 +246,10 @@ def _build_spec(path: Path, name: str, descriptor: Any) -> ParamSpec:
     if choices_from is not None and not isinstance(choices_from, str):
         raise fail("'choices_from' must be a string.")
 
+    audience = descriptor.get("audience")
+    if audience not in (None, "organizer"):
+        raise fail(f"unknown audience '{audience}'; use 'organizer' or omit it.")
+
     default = descriptor.get("default")
 
     type_name = descriptor.get("type")
@@ -336,4 +343,5 @@ def _build_spec(path: Path, name: str, descriptor: Any) -> ParamSpec:
         item_type=item_type,
         default_from=default_from,
         choices_from=choices_from,
+        audience=audience,
     )

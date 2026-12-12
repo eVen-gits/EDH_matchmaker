@@ -4,6 +4,7 @@
 # Defaults match the Magic Tournament Rules' match points (Appendix C),
 # unlike commander/ScoringDefault.params.yaml's defaults.
 win_points:
+  audience: organizer
   default: 3
   type: int
   min: 0
@@ -13,6 +14,7 @@ win_points:
     game won, so the game tiebreakers (GW, OGW) divide by this per game.
 
 draw_points:
+  audience: organizer
   default: 1
   type: int
   min: 0
@@ -23,6 +25,7 @@ draw_points:
     Rules only at the default or any 1:3 draw-to-win ratio.
 
 bye_points:
+  audience: organizer
   default: 3
   type: int
   min: 0

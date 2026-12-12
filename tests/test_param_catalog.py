@@ -75,6 +75,37 @@ class TestParamCatalog(unittest.TestCase):
         self.assertEqual(mtg_choices["pod_sizes"], [2])
         self.assertEqual(mtg_choices["top_cut"], [0, 2, 4, 8, 16])
 
+    def test_pairing_logics_are_the_selectable_ones(self):
+        games = json.loads(json.dumps(catalog()))["games"]
+        for game in games.values():
+            for name, ruleset in game["rulesets"].items():
+                self.assertEqual(
+                    sorted(ruleset["pairing_logics"]),
+                    Tournament.selectable_pairing_logics(ruleset=name),
+                )
+        commander = games["commander"]["rulesets"]["CommanderRuleset"]["pairing_logics"]
+        self.assertEqual(commander["PairingMinimizeRematches"], {"pod_sizes": [3, 4]})
+        self.assertEqual(commander["PairingDefault"], {"pod_sizes": [3, 4, 5]})
+        self.assertEqual(commander["PairingRandom"], {"pod_sizes": None})
+        self.assertNotIn("PairingTopCut", commander)
+        self.assertNotIn("PairingCatanPrelim", commander)
+
+    def test_audience_marks_organizer_settings(self):
+        data = catalog()
+        games = data["games"]
+        marked = {
+            field
+            for game in games.values()
+            for ruleset in game["rulesets"].values()
+            for field, spec in ruleset["config_fields"].items()
+            if spec["audience"] == "organizer"
+        }
+        self.assertEqual(marked, {"seat_rule"})
+        mode = games["commander"]["pairing"]["PairingMinimizeRematches"]["mode"]
+        self.assertEqual(mode["audience"], "organizer")
+        self.assertEqual(data["tournament"]["n_rounds"]["audience"], "organizer")
+        self.assertIsNone(games["catan"]["scoring"]["ScoringCatan"]["draw_points"]["audience"])
+
 
 if __name__ == "__main__":
     unittest.main()

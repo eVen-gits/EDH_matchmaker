@@ -1,6 +1,7 @@
 # Parameters for ScoringCatan. This file is the source of truth for the
 # algorithm's parameter names, defaults, ranges, and descriptions.
 win_points:
+  audience: organizer
   default: 1
   type: int
   min: 0
@@ -19,6 +20,7 @@ draw_points:
     shared fixed-points scoring reads it.
 
 bye_points:
+  audience: organizer
   default: 0
   type: int
   min: 0
