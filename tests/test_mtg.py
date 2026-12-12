@@ -773,6 +773,41 @@ class TestPairingBracket(unittest.TestCase):
             t.create_pairings()
             t.random_results()
 
+    def _quarterfinals(self):
+        random.seed(1)
+        t = self._tournament(12, 3, 8)
+        self._finish_swiss(t, 3)
+        t.create_pairings()
+        return t, [list(pod.players) for pod in t.tour_round.pods]
+
+    def _assert_tables(self, t, expected):
+        self.assertCountEqual(
+            [{p.uid for p in pod.players} for pod in t.tour_round.pods],
+            [{p.uid for p in table} for table in expected],
+        )
+        self.assertEqual(t.tour_round.byes, set())
+
+    def test_benched_table_gets_new_table_beside_lone_player(self):
+        t, qf = self._quarterfinals()
+        a, b = qf[0]
+        c, d = qf[1]
+        t.toggle_game_loss(a)
+        t.bench_players([a, c, d])
+        t.create_pairings()
+        self._assert_tables(t, [[b], [c, d], *qf[2:]])
+
+    def test_benched_players_return_to_their_opponents(self):
+        t, qf = self._quarterfinals()
+        t.bench_players([qf[0][0], qf[1][1], *qf[2]])
+        t.create_pairings()
+        self._assert_tables(t, qf)
+
+    def test_single_benched_player_returns_to_opponent(self):
+        t, qf = self._quarterfinals()
+        t.bench_players(qf[0][0])
+        t.create_pairings()
+        self._assert_tables(t, qf)
+
     def test_stage_sequence_8_4_2_then_completes(self):
         random.seed(11)
         t = self._tournament(16, 4, 8)

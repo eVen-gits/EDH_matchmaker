@@ -266,6 +266,10 @@ class IRound(IHashable, ABC):
     def pods(self) -> list[IPod]: ...
 
     @abstractmethod
+    def add_pod(self, cap: int) -> IPod:
+        """Adds an empty table seating up to `cap` players."""
+
+    @abstractmethod
     def remove_pod(self, pod: IPod) -> bool: ...
 
     @abstractmethod

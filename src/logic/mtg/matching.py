@@ -358,11 +358,12 @@ class PairingBracket(CommonPairing):
             if not free:
                 continue
             if len(free) == 2:
+                # Core counts every free seat, but one at a half-filled
+                # table is open only to its occupant's opponent, so a match
+                # with nobody seated may need a table of its own.
                 pod = next(empty_pods, None)
                 if pod is None:
-                    raise ValueError(
-                        "No valid bracket pairing: more matches than pods."
-                    )
+                    pod = tour_round.add_pod(2)
             else:
                 pod = next(seats[p] for p in match if p in seats)
                 if pod not in pods:

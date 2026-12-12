@@ -4306,10 +4306,14 @@ class Round(IRound):
         if pod_sizes is None:
             Log.log("Can not make pods.", level=Log.Level.WARNING)
             return None
-        start_table = len(self._pods) + 1
-        for i, size in enumerate(pod_sizes):
-            pod = Pod(self, start_table + i, cap=size)
-            self._pods.append(pod.uid)
+        for size in pod_sizes:
+            self.add_pod(size)
+
+    def add_pod(self, cap: int) -> Pod:
+        """Adds an empty table seating up to `cap` players."""
+        pod = Pod(self, len(self._pods) + 1, cap=cap)
+        self._pods.append(pod.uid)
+        return pod
 
     def disable_topcut(self, standings: list[Player]):
         """Disable players who don't advance to top cut.

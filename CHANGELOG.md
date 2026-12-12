@@ -100,6 +100,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`rounds[].disabled_before_cut` and `rounds[].cut`). Enabling a player left
   out by the cut of a paired playoff round takes effect when that round is
   paired again in full.
+- In a 1v1 playoff round, benched players whose match has no table now get a
+  new one. Pairing used to fail with "more matches than pods" when the only
+  free seat was at another match's table.
 - Pairing a Catan field that tables of 3-4 cannot seat (1, 2 or 5 players)
   raised a raw `max() iterable argument is empty`; it now raises a
   `ValueError` that says how many players cannot be seated.
