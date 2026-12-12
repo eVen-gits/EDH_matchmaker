@@ -1435,6 +1435,17 @@ class Tournament(ITournament):
                 "one bye per round."
             )
 
+        # A game field with fixed choices (Commander's seat_rule) must be one.
+        validate_values(
+            config.GAME_PARAM_SPEC,
+            {
+                name: getattr(config, name)
+                for name, spec in config.GAME_PARAM_SPEC.items()
+                if spec.choices
+            },
+            where="config",
+        )
+
         # scoring_logic should support the configured pod sizes, or its
         # tiebreakers (e.g. MTR OMW) are computed from the wrong game's
         # points - see IScoringLogic.SUPPORTED_POD_SIZES. The GUI prevents
@@ -2350,7 +2361,7 @@ class Tournament(ITournament):
             live.logic.make_pairings(live, cast(set[IPlayer], free), pods)
             if live.seq < self.config.n_rounds and self.ruleset.SEAT_BALANCING:
                 for pod in pods:
-                    pod.auto_assign_seats()
+                    self.ruleset.assign_seats(pod)
         finally:
             live._digest = None
         live.refresh_player_location_map()
@@ -4330,7 +4341,7 @@ class Round(IRound):
 
             if self.seq < self.tour.config.n_rounds and self.tour.ruleset.SEAT_BALANCING:
                 for pod in self.pods:
-                    pod.auto_assign_seats()
+                    self.tour.ruleset.assign_seats(pod)
         finally:
             self._digest = None
 

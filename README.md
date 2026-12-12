@@ -16,6 +16,9 @@ multiplayer pods), 1v1 Magic and Catan. A tournament's game is an explicit choic
   algorithm for 4-player pods (3-player fallback), and a maximum-weight
   matching for 1v1's 2-player pods. Pick the pairing logic per round in the
   tournament config.
+- **Minimize rematches**: An optional Commander pairing that groups by win-draw
+  record and swaps players to avoid rematches, with an optional seat rule that
+  evens out seat counts. See [`docs/minimize-rematches.md`](docs/minimize-rematches.md).
 - **1v1 Magic support**: Play/report best-of-N matches, single-elimination
   top cut seeded by Swiss standings, and MTR-standard tiebreakers (OMW, GW,
   OGW).

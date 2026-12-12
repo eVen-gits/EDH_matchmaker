@@ -1,0 +1,12 @@
+# Parameters for PairingMinimizeRematches. This file is the source of truth for
+# the algorithm's parameter names, defaults, ranges, and descriptions.
+mode:
+  default: swiss
+  type: str
+  choices: [swiss, power, random]
+  label: Mode
+  description: >
+    swiss: groups by win-draw record; round 2 of an event with 3 or more rounds
+    snakes the tables. power: the same, filling round 2 from the top like any
+    other round. random: ignores records, and only avoids rematches and repeat
+    short tables.

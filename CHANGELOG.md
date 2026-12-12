@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Minimize rematches: `PairingMinimizeRematches` (modes `swiss`, `power`,
+  `random`), an optional Commander pairing that groups by win-draw record
+  instead of points, and `config.seat_rule` (`average_seat`, the default, or
+  `seat_counts`). Derived from Grindin Station (MIT, see
+  `THIRD_PARTY_NOTICES.md`). Saved logs of Commander events now include
+  `config.seat_rule`. See `docs/minimize-rematches.md`.
 - Previous-round corrections: `Tournament.report_match` and `reset_result`
   accept a pod in the round before the last one, and refuse anything older
   (`reset_result` used to accept any round). A correction that changes a

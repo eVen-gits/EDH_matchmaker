@@ -7,6 +7,7 @@ import numpy as np
 
 from ...core import TournamentConfiguration
 from ...interface import IGameResult, IPod, IRuleset, ITournament
+from .minimize_rematches import assign_seats_by_count
 
 
 class CommanderConfiguration(TournamentConfiguration):
@@ -16,6 +17,7 @@ class CommanderConfiguration(TournamentConfiguration):
     """
 
     global_wr_seats: Sequence[float]
+    seat_rule: str
 
 
 class CommanderRuleset(IRuleset):
@@ -53,6 +55,12 @@ class CommanderRuleset(IRuleset):
         16: ((16, "PairingTopCut"), (4, "PairingTopCut")),
         40: ((40, "PairingTopCut"), (16, "PairingTopCut"), (4, "PairingTopCut")),
     }
+
+    def assign_seats(self, pod: IPod) -> None:
+        if pod.tour_round.tour.config.seat_rule == "seat_counts":  # type: ignore[attr-defined]
+            assign_seats_by_count(pod)
+        else:
+            super().assign_seats(pod)
 
     def validate_report(self, pod: IPod, games: list[IGameResult]) -> None:
         name = pod.name  # type: ignore[attr-defined]

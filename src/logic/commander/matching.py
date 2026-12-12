@@ -1,9 +1,13 @@
 from __future__ import annotations
+
+import hashlib
 from typing import Any, Callable
 from collections.abc import Mapping, Sequence
 
 from ...interface import IPlayer, IPod, IRound
+from ...param_spec import validate_values
 from ..common.pairing import CommonPairing
+from .minimize_rematches import entrants, form_tables, rank, record_base
 
 from typing_extensions import override
 
@@ -237,6 +241,69 @@ class PairingDefault(CommonPairing):
             pod_scores = [self.evaluate_pod(p, pod, tour_round) for pod in pods]
             index = pod_scores.index(max(pod_scores))
             pods[index].add_player(p)
+        return players
+
+
+class PairingMinimizeRematches(CommonPairing):
+    """Swiss tables that avoid rematches, grouped by win-draw record.
+
+    The rules are in minimize_rematches.py, derived from Grindin Station
+    (MIT). Records count wins and byes first, then draws; scoring points are
+    never read. Seat order is the ruleset's (config.seat_rule).
+    """
+
+    IS_COMPLETE = True
+    SUPPORTED_POD_SIZES = (3, 4)
+    RULESETS = ("CommanderRuleset",)
+
+    def lots(self, tour_round: IRound, uids: list) -> dict:
+        """Each player's lot, which orders players with otherwise equal rank.
+
+        It is fixed for the event: it depends only on the first saved round
+        seed and the player's uid.
+        """
+        rounds = tour_round.tour.rounds[: tour_round.seq + 1]  # type: ignore[attr-defined]
+        seed = next((r.seed for r in rounds if r.seed is not None), None)
+        return {
+            uid: int(hashlib.md5(f"{seed}-{uid}".encode()).hexdigest(), 16) % 10000
+            for uid in uids
+        }
+
+    @override
+    def make_pairings(
+        self, tour_round: IRound, players: set[IPlayer], pods: Sequence[IPod]
+    ) -> set[IPlayer]:
+        validate_values(
+            self.PARAM_SPEC, self._round_overrides(tour_round), where="pairing params"
+        )
+        mode = self._param(tour_round, "mode")
+        config: Any = tour_round.tour.config  # type: ignore[attr-defined]
+        preferred_size = config.pod_sizes[0]
+        facts = entrants(tour_round, preferred_size)
+        base = record_base(tour_round.seq)
+        by_uid = {p.uid: p for p in players}
+        if mode == "random":
+            ranked = [facts[uid] for uid in sorted(by_uid)]
+            tour_round.rng("shuffle").shuffle(ranked)
+        else:
+            lots = self.lots(tour_round, list(facts))
+            ranked = rank((facts[uid] for uid in by_uid), facts, lots, base)
+
+        tables, byes = form_tables(
+            ranked,
+            [pod.cap for pod in pods],
+            [[facts[p.uid] for p in pod.players] for pod in pods],
+            number=tour_round.seq + 1,
+            total=config.n_rounds,
+            mode=mode,
+            preferred_size=preferred_size,
+            base=base,
+        )
+        for e in byes:
+            by_uid[e.uid].set_result(tour_round, IPlayer.EResult.BYE)
+        for pod, table in zip(pods, tables):
+            for e in table[len(pod) :]:
+                pod.add_player(by_uid[e.uid])
         return players
 
 

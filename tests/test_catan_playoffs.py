@@ -74,7 +74,7 @@ class PlayoffPlanTests(unittest.TestCase):
         pairing, scoring = Tournament.selectable_pairing_logics, Tournament.selectable_scoring_logics
         self.assertEqual(
             pairing([4, 3], "CommanderRuleset"),
-            ["PairingDefault", "PairingRandom", "PairingSnake"],
+            ["PairingDefault", "PairingMinimizeRematches", "PairingRandom", "PairingSnake"],
         )
         self.assertEqual(
             scoring([4, 3], "CommanderRuleset"),

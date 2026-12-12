@@ -85,6 +85,11 @@
           "maximum": 1,
           "description": "Mtg1v1Ruleset only (Mtg1v1Configuration)."
         },
+        "seat_rule": {
+          "type": "string",
+          "enum": ["average_seat", "seat_counts"],
+          "description": "CommanderRuleset only (CommanderConfiguration). Absent means average_seat."
+        },
         "seat_win_rates": {
           "type": "array",
           "items": { "type": "number", "minimum": 0 },

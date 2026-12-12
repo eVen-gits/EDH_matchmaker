@@ -36,6 +36,7 @@ nav:
   - Seat fairness: seat-fairness.md
   - Tournament Log Format Spec: tournament-log-spec.md
   - Catan Architecture: catan.md
+  - Minimize rematches: minimize-rematches.md
   - API Reference:
       - src.core: src/core.md
       - src.interface: src/interface.md
