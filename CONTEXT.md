@@ -177,8 +177,8 @@ Swiss rank instead of dropping below the players who continue.
 **Lives in:** `src/logic/catan/rules.py` (`CatanRuleset.swiss_eliminations`),
 `src/core.py` (`Round.create_pairings` calls the hook)
 **Invariant:** An eliminated player is disabled, never dropped: they stay in
-the standings and their history stays. Each pairing of the round resets the
-disabled players to the previous round's first, so a re-pair after
+the standings and their history stays. Pairing the round again first resets
+the disabled players to the previous round's, so a re-pair after
 `reset_pods` does not keep stale eliminations.
 
 ## Stage

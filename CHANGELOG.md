@@ -89,6 +89,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fails.
 - The `max_byes` parameter is now labelled "Max byes per round". The old label
   said "per player", but the limit has always applied to one Swiss round.
+- Each round keeps its own record of dropped and disabled players. Rounds used
+  to share one set, so a later drop also changed the records of earlier rounds.
+  In a 1v1 bracket, a finalist who dropped moved the lower seeds up and the next
+  round paired the wrong players; the bracket now keeps its seeds. Deleting a
+  round keeps the players who dropped during it dropped. A round created while
+  the GUI shows an earlier round takes over the last round's record.
 - Pairing a Catan field that tables of 3-4 cannot seat (1, 2 or 5 players)
   raised a raw `max() iterable argument is empty`; it now raises a
   `ValueError` that says how many players cannot be seated.

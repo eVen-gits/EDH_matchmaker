@@ -323,7 +323,7 @@ Each entry in the top-level `rounds` array:
 | `stage` | int | Which stage of the tournament this round belongs to. See [`top_cut` and `stage` values](#top_cut-and-stage-values). |
 | `logic` | string | Name of the pairing algorithm that built this round's pods. See [`logic` values](#logic-values). |
 | `uid` | string (UUID) | The round's unique ID. Unique within this file. |
-| `dropped` | array of string (UUID) | Players who left the tournament as of this round. |
+| `dropped` | array of string (UUID) | Players who left the tournament as of this round, before the next round was created. A later drop is not added to earlier rounds. Files from older versions can list a later drop in earlier rounds too. |
 | `disabled` | array of string (UUID) | Players still in the tournament but not eligible to play this round, for example players eliminated from a playoff cut. |
 | `byes` | array of string (UUID) | Players who received a bye this round instead of a pod. |
 | `game_loss` | array of string (UUID) | Players who received a game loss this round. |
@@ -400,11 +400,11 @@ existing behaviour, so Commander and 1v1 Magic are unchanged:
 - `swiss_eliminations(tour_round, standings)` (default: no one) is called
   when a Swiss round after the first is paired, with the previous round's
   standings. Returned players are disabled like a top-cut cut: they sit out
-  the round but stay ranked. When a ruleset overrides it, each pairing of the
-  round first resets the disabled players to the previous round's, so a
+  the round but stay ranked. When a ruleset overrides it, pairing the round
+  again first resets the disabled players to the previous round's, so a
   re-pair after `reset_pods` drops stale eliminations. As with top cut, a
   player disabled by hand in this round must be disabled again after a
-  re-pair.
+  re-pair; the first pairing keeps them disabled.
 
 None of the three changes the saved format.
 
@@ -1000,12 +1000,11 @@ follows and the class's own docstring for the exact weight formula.
 Single-elimination top-cut pairing (`src/logic/mtg/matching.py`), chosen
 automatically by stage from the ruleset's playoff plan - never a user's
 explicit `pairing_rounds` choice, and reads no parameters. The bracket is
-seeded from the standings as of the last Swiss round, filtered to that
-round's active players, and is not reseeded by playoff results. A drop
-during the playoffs can still change this seed list and move lower seeds
-up. A seed whose bracket
-opponent has since dropped, or does not exist because the field was
-smaller than `top_cut`, gets a bye and advances instead of being paired;
+seeded once, from the standings as of the last Swiss round, filtered to
+the players who made the cut when the first playoff round was paired. It is
+never reseeded afterward, not by results and not when a finalist drops. A
+seed whose bracket opponent has since dropped, or does not exist because the
+field was smaller than `top_cut`, gets a bye and advances instead of being paired;
 `max_byes` does not limit these byes. When a round under way is paired again,
 an unassigned finalist can only join their own bracket opponent's table; if it
 has no open seat, pairing raises a `ValueError`.

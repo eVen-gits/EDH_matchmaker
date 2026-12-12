@@ -1898,13 +1898,16 @@ class Tournament(ITournament):
         if result is None:
             return False
         stage, logic = result
+        # The last round, not tour_round: the GUI can select an earlier round,
+        # whose record misses later drops.
+        prev_round = self.last_round
         new_round = Round(
             self,
             len(self.rounds),
             stage,
             logic,
-            dropped=self.tour_round._dropped if self._round else set(),
-            disabled=self.tour_round._disabled if self._round else set(),
+            dropped=prev_round._dropped if prev_round else None,
+            disabled=prev_round._disabled if prev_round else None,
         )
         self._rounds.append(new_round.uid)
         self.tour_round = new_round
@@ -1970,6 +1973,8 @@ class Tournament(ITournament):
         """Deletes a round from the tournament if it's not completed.
 
         This method removes the round from the tournament and clears all its pods and bye list.
+        Players who dropped during it stay dropped, and players disabled or
+        enabled by hand stay so, unless the round's own cut disabled them.
 
         Args:
             tour_round: The round to delete.
@@ -1989,6 +1994,12 @@ class Tournament(ITournament):
         ok = tour_round.reset_pods()
         if not ok:
             return False
+
+        prev_round = self.previous_round(tour_round)
+        if prev_round is not None:
+            prev_round._dropped = set(tour_round._dropped)
+            if not (tour_round._paired and tour_round.cuts_field):
+                prev_round._disabled = set(tour_round._disabled)
 
         if tour_round.uid in self.ROUND_CACHE:
             del self.ROUND_CACHE[tour_round.uid]
@@ -3936,8 +3947,9 @@ class Round(IRound):
             stage: The stage of the round (e.g., Swiss, Top 4).
             pairing_logic: The logic used for pairing players in this round.
             uid: Optional UUID.
-            dropped: Optional set of dropped player UUIDs.
-            disabled: Optional set of disabled player UUIDs.
+            dropped: Optional set of dropped player UUIDs; the round keeps a
+                copy, so a later drop does not change an earlier round.
+            disabled: Optional set of disabled player UUIDs, copied likewise.
             byes: Optional set of player UUIDs who have byes.
             game_loss: Optional set of player UUIDs who have game losses.
             seed: The seed this round is paired with, if known (see
@@ -3953,6 +3965,7 @@ class Round(IRound):
         # ruleset has none (see the seat_rule ruleset param).
         self.seat_rule: str | None = None
         self._digest: str | None = None  # input_digest() while pairing
+        self._paired = False  # create_pairings has run, so _disabled holds its cut
 
         self._pods: list[UUID] = list()
         self._players: list[UUID] = list()
@@ -3960,8 +3973,8 @@ class Round(IRound):
         self._logic = pairing_logic.name
         self._byes: set[UUID] = set() if byes is None else byes
         self._game_loss: set[UUID] = set() if game_loss is None else game_loss
-        self._dropped: set[UUID] = set() if dropped is None else dropped
-        self._disabled: set[UUID] = set() if disabled is None else disabled
+        self._dropped: set[UUID] = set(dropped or ())
+        self._disabled: set[UUID] = set(disabled or ())
 
         self.player_locations_map: dict[UUID, Pod] = {}
 
@@ -4033,6 +4046,16 @@ class Round(IRound):
     @property
     def tour(self) -> Tournament:
         return Tournament.get(self._tour)
+
+    @property
+    def cuts_field(self) -> bool:
+        """Whether pairing this round first disables the players it cuts (a
+        playoff round, or a ruleset with Swiss eliminations)."""
+        return (
+            self.stage != Round.Stage.SWISS
+            or type(self.tour.ruleset).swiss_eliminations
+            is not IRuleset.swiss_eliminations
+        )
 
     @property
     def done(self):
@@ -4326,43 +4349,35 @@ class Round(IRound):
             ValueError: If the unassigned players cannot be seated (see
                 `_require_seats`).
         """
+        if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
+            raise TypeError(f"seed must be an int, not {type(seed).__name__}")
+        prev_round = self.tour.previous_round(self)
+        if prev_round is not None and self._paired and self.cuts_field:
+            # Reset the disabled players to the previous round's, so a re-pair
+            # drops a stale cut. The first pairing keeps the ones disabled by
+            # hand since the round was opened. While a playoff round has pods
+            # its cut stands: nobody below it returns.
+            stands = self._pods and self.stage != Round.Stage.SWISS
+            cut = self._disabled if stands else set()
+            self._disabled = prev_round._disabled | cut
+        self._paired = True
         if seed is not None:
-            if isinstance(seed, bool) or not isinstance(seed, int):
-                raise TypeError(f"seed must be an int, not {type(seed).__name__}")
             self.seed = seed
         elif self.seed is None:
-            prev_round = self.tour.previous_round(self)
             prev_seed = prev_round.seed if prev_round is not None else None
             self.seed = random.getrandbits(32) if prev_seed is None else prev_seed
         if self.stage != Round.Stage.SWISS:
-            # Reset disabled set to the previous round's baseline so that re-pairing
-            # after reset_pods() + config change doesn't keep stale topcut entries.
-            # While the round has pods its cut stands: nobody below it returns.
-            prev_round = self.tour.previous_round(self)
-            if prev_round:
-                cut = self._disabled if self._pods else set()
-                self._disabled = prev_round._disabled | cut
             standings = self.tour.get_standings(prev_round)
             self.disable_topcut(standings)
             # Called for every playoff round, not just a hard-coded subset:
             # the base IPairingLogic.advance_topcut is a no-op, so a stage
             # whose pairing logic doesn't give seeded byes is unaffected.
             self.logic.advance_topcut(self, cast(list[IPlayer], standings))
-        else:
-            prev_round = self.tour.previous_round(self)
-            ruleset = self.tour.ruleset
-            if (
-                prev_round is not None
-                and type(ruleset).swiss_eliminations
-                is not IRuleset.swiss_eliminations
+        elif prev_round is not None and self.cuts_field:
+            for p in self.tour.ruleset.swiss_eliminations(
+                self, self.tour.get_standings(prev_round)
             ):
-                # Opt-in ruleset hook. Like top cut, reset to the previous
-                # round's baseline so a re-pair drops stale eliminations.
-                self._disabled = set(prev_round._disabled)
-                for p in ruleset.swiss_eliminations(
-                    self, self.tour.get_standings(prev_round)
-                ):
-                    self.disable_player(cast(Player, p), set_disabled=True)
+                self.disable_player(cast(Player, p), set_disabled=True)
 
         seated = {pod.uid: len(pod) for pod in self.pods if len(pod)}
         existing = set(self._pods)
@@ -4699,6 +4714,8 @@ class Round(IRound):
                 seed=data.get("seed"),
             )
         new_round.seat_rule = data.get("seat_rule")
+        # Logs from before seeds were saved show a paired round by its pods.
+        new_round._paired = new_round.seed is not None or bool(data["pods"])
         pods = [Pod.inflate(new_round, pod) for pod in data["pods"]]
         new_round._pods = [pod.uid for pod in pods]
         new_round.refresh_player_location_map()
