@@ -59,7 +59,7 @@ class CommonPairing(IPairingLogic, ABC):
         small_pod_penalty = self._param(tour_round, "small_pod_penalty")
         if pod.cap < preferred_size:
             for prev_pod in player.pods(tour_round):
-                if prev_pod in IPlayer.ELocation:
+                if not isinstance(prev_pod, IPod):
                     continue
                 score -= sum(
                     [
