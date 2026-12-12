@@ -252,7 +252,8 @@ class PairingCatanPrelim(CommonPairing):
         self, tour_round: IRound, players: list[IPlayer], pods: Sequence[IPod]
     ) -> None:
         """One game without a plan: CommonPairing.evaluate_pod, then play
-        order by least-held position."""
+        order by least-held position at the tables that received a player."""
+        held = [len(pod) for pod in pods]
         for p in players:
             scores = [self.evaluate_pod(p, pod, tour_round) for pod in pods]
             pods[scores.index(max(scores))].add_player(p)
@@ -261,8 +262,9 @@ class PairingCatanPrelim(CommonPairing):
         for game in _history(rounds):
             for table in game:
                 seats.update((uid, i) for i, uid in enumerate(table))
-        for pod in pods:
-            pod._players[:] = least_held_order(pod._players, seats)  # type: ignore[attr-defined]
+        for pod, n in zip(pods, held):
+            if len(pod) > n:
+                pod._players[:] = least_held_order(pod._players, seats)  # type: ignore[attr-defined]
 
 
 def least_held_order(

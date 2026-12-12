@@ -287,6 +287,8 @@ class PairingBracket(CommonPairing):
     def make_pairings(
         self, tour_round: IRound, players: set[IPlayer], pods: list[IPod]
     ) -> set[IPlayer]:
+        if not players:
+            return players
         tour = tour_round.tour
         n = int(tour.config.top_cut)  # pyright: ignore[reportAttributeAccessIssue]
         s = tour_round.stage.value  # pyright: ignore[reportAttributeAccessIssue]
@@ -314,17 +316,20 @@ class PairingBracket(CommonPairing):
         ]
         seed_rank = {p: i for i, p in enumerate(seeds)}
 
+        seats = {p: pod for pod in tour_round.pods for p in pod.players}  # pyright: ignore[reportAttributeAccessIssue]
+        field = players | seats.keys()
+
         block = 2 * n // s
         half = block // 2
         matches: list[tuple[IPlayer, IPlayer] | IPlayer] = []
         for block_start in range(0, n, block):
             left = [
-                p for p in slots[block_start : block_start + half] if p in players
+                p for p in slots[block_start : block_start + half] if p in field
             ]
             right = [
                 p
                 for p in slots[block_start + half : block_start + block]
-                if p in players
+                if p in field
             ]
             if len(left) > 1 or len(right) > 1:
                 raise ValueError(
@@ -340,25 +345,39 @@ class PairingBracket(CommonPairing):
                 matches.append(left[0] if left else right[0])
             # Neither present (both eliminated or dropped): no match.
 
-        pod_iter = iter(pods)
-        used_pods: list[IPod] = []
+        empty_pods = iter([pod for pod in pods if not len(pod)])
+        byes: list[IPlayer] = []
+        seating: list[tuple[IPod, list[IPlayer]]] = []
         for match in matches:
-            if isinstance(match, tuple):
-                try:
-                    pod = next(pod_iter)
-                except StopIteration:
+            if not isinstance(match, tuple):
+                if match in players:
+                    byes.append(match)
+                continue
+            free = [p for p in match if p in players]
+            if not free:
+                continue
+            if len(free) == 2:
+                pod = next(empty_pods, None)
+                if pod is None:
                     raise ValueError(
                         "No valid bracket pairing: more matches than pods."
-                    ) from None
-                used_pods.append(pod)
-                a, b = match
-                pod.add_player(a)
-                pod.add_player(b)
+                    )
             else:
-                match.set_result(tour_round, IPlayer.EResult.BYE)
+                pod = next(seats[p] for p in match if p in seats)
+                if pod not in pods:
+                    raise ValueError(
+                        f"No valid bracket pairing: {free[0].name}'s opponent "  # pyright: ignore[reportAttributeAccessIssue]
+                        "is at a table with no open seat."
+                    )
+            seating.append((pod, free))
 
+        for p in byes:
+            p.set_result(tour_round, IPlayer.EResult.BYE)
+        for pod, free in seating:
+            for p in free:
+                pod.add_player(p)
         for pod in pods:
-            if pod not in used_pods:
+            if not len(pod):
                 tour_round.remove_pod(pod)
 
         return players

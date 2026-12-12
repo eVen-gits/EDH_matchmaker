@@ -4273,12 +4273,17 @@ class Round(IRound):
         # so the next-ranked active player advances instead. A later
         # playoff round must not re-filter: a semifinalist who drops must
         # not pull an extra Swiss-standings player into contention.
+        # Whoever has a seat, bye or game loss in a round already paired made
+        # the cut, even if they dropped since: nobody takes their place.
+        placed = {
+            p
+            for p in standings
+            if self._pods and self.get_location_type(p) != Player.ELocation.UNASSIGNED
+        }
         if prev_round is not None and prev_round.stage == Round.Stage.SWISS:
-            standings = [p for p in standings if p in self.active_players]
-
-        # Whoever already has a seat in this round made the cut: a late player
-        # who ties with them in the standings must not take their place.
-        standings = sorted(standings, key=lambda p: p.pod(self) is None)
+            eligible = self.active_players | placed
+            standings = [p for p in standings if p in eligible]
+        standings = sorted(standings, key=lambda p: p not in placed)
 
         # Disable players from bottom of standings until we reach top_cut size
         for p in standings[self.stage.value : :]:
