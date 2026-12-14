@@ -609,6 +609,27 @@ class TestLockedCut(unittest.TestCase):
         t.create_pairings()
         self.assertEqual(tables(t), {table - names(s[1]) for table in plan})
 
+    def test_uneven_tables_stay_when_a_finalist_is_out(self):
+        # Snake order by hand, 0-based seeds: a full table's turn goes to the
+        # first table with an open seat.
+        plans = {
+            10: [(0, 5, 6, 9), (1, 4, 7), (2, 3, 8)],
+            13: [(0, 7, 8, 12), (1, 6, 9), (2, 5, 10), (3, 4, 11)],
+        }
+        for n, plan in plans.items():
+            for gone in range(n):
+                for action in ("drop_player", "toggle_game_loss"):
+                    with self.subTest(n=n, gone=gone, action=action):
+                        t, s = event("CommanderRuleset", n, 2, 16)
+                        t.create_pairings()
+                        getattr(t, action)(s[gone])
+                        t.reset_pods()
+                        t.create_pairings()
+                        self.assertEqual(
+                            tables(t),
+                            {names(*(s[i] for i in table if i != gone)) for table in plan},
+                        )
+
     def test_commander_dropped_bye_seed_is_not_replaced(self):
         t, s = event("CommanderRuleset", 20, 2, 10)
         t.drop_player(s[0])

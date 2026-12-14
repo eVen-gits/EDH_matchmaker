@@ -347,7 +347,9 @@ class PairingTopCut(CommonPairing):
     ) -> set[IPlayer]:
         if not players:
             return players  # e.g. a late player, who is below the cut
-        if sum(pod.cap - len(pod) for pod in pods) < len(players):
+        free = [pod.cap - len(pod) for pod in pods]
+        spare = sum(free) - len(players)
+        if spare < 0:
             names = ", ".join(sorted(p.name for p in players))  # pyright: ignore[reportAttributeAccessIssue]
             raise ValueError(f"No valid playoff pairing: no table for {names}.")
         # The final is seated in the standings order before it.
@@ -368,13 +370,17 @@ class PairingTopCut(CommonPairing):
         n_pods = len(pods)
         for i, p in enumerate(slots):
             if p not in players:
-                continue
+                if not spare or p.seated(tour_round):  # pyright: ignore[reportAttributeAccessIssue]
+                    continue
+                spare -= 1
             pass_num = i // n_pods
             pos = i % n_pods
             pod_idx = pos if pass_num % 2 == 0 else (n_pods - 1 - pos)
-            for pod in (pods[pod_idx], *pods):  # the next open one if it is full
-                if pod.add_player(p):
-                    break
+            # The next open one if it is full.
+            seat = next(j for j in (pod_idx, *range(n_pods)) if free[j])
+            free[seat] -= 1
+            if p in players:
+                pods[seat].add_player(p)
 
         if fresh:
             # A player left alone at a table has nobody to play.
