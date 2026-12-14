@@ -165,7 +165,13 @@ verified against Wizards' software:
 - A player who does not show up for their match is dropped, unless they
   report to the scorekeeper.
 - If a player drops after a cut, **no one replaces them**. In single
-  elimination, the highest-ranked remaining player gets a bye instead.
+  elimination, the dropped player's **bracket opponent** advances: a bye if
+  the match is not paired yet, a match win if it is. The bracket keeps the
+  original seeds. The rule text says the highest-ranked remaining player
+  gets the bye; the judge note on the same page says the dropped player's
+  opponent does. We follow the judge note, which keeps the 10.4 tree.
+- Our choice: the cut is made when the last Swiss round ends, so a drop
+  reported during that round or later is a drop after the cut.
 - After a cut, a dropped player cannot come back in. Before a cut, the
   Head Judge decides.
 

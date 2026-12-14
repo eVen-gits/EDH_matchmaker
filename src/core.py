@@ -1605,8 +1605,6 @@ class Tournament(ITournament):
         for name, uid, decklist in specs_to_add:
             p = Player(self, name, uid, decklist)
             self._players.add(p.uid)
-            if self._round and p.uid not in self.tour_round._players:
-                self.tour_round._players.append(p.uid)
             new_players.append(p)
             Log.log("\tAdded player {}".format(p.name), level=Log.Level.INFO)
         return new_players
@@ -1616,7 +1614,8 @@ class Tournament(ITournament):
         """Drops a player or list of players from the tournament.
 
         Dropped players are removed from future pairings but their history remains.
-        If a player is dropped during an active round, they might need to be resolved in the current pod first.
+        A player who drops from a playoff table leaves it to the others; if only one
+        is left there, that player wins the table.
         The drop is recorded in the last round, also if an earlier one is selected.
 
         Args:
@@ -1643,8 +1642,8 @@ class Tournament(ITournament):
                 self.tour_round.drop_player(p)
             else:
                 self._players.remove(p.uid)
-                self.tour_round._players.remove(p.uid)
-                self.tour_round.disable_player(p, set_disabled=False)
+                if self.tour_round:
+                    self.tour_round.disable_player(p, set_disabled=False)
         return True
         # Log.log('\tRemoved player {}'.format(p.name), level=Log.Level.INFO)
 
@@ -2162,9 +2161,7 @@ class Tournament(ITournament):
             standings = self.get_standings(prev)
             if live.stage == Round.Stage.SWISS:
                 return {p.uid for p in self.ruleset.swiss_eliminations(live, standings)}
-            if prev.stage == Round.Stage.SWISS:
-                standings = [p for p in standings if p in live.active_players]
-            return [p.uid for p in standings[: live.stage.value]]
+            return [p.uid for p in live._finalists(standings)]
         finally:
             live._cut = cut
 
@@ -2459,6 +2456,7 @@ class Tournament(ITournament):
                 player.set_result(self.tour_round, Player.EResult.LOSS)
                 # Log.log('{} assigned a game loss.'.format(
                 #    player.name), level=Log.Level.INFO)
+                self.tour_round._award_walkovers()  # pyright: ignore[reportOptionalMemberAccess]
 
     @TournamentAction.action
     def toggle_bye(self, players: Iterable[Player] | Player):
@@ -3970,7 +3968,6 @@ class Round(IRound):
         self._digest: str | None = None  # input_digest() while pairing
 
         self._pods: list[UUID] = list()
-        self._players: list[UUID] = list()
 
         self._logic = pairing_logic.name
         self._byes: set[UUID] = set() if byes is None else byes
@@ -4095,7 +4092,12 @@ class Round(IRound):
             bool: True if the round is done, False otherwise.
         """
         if len(self._pods) == 0:
-            return False
+            # A playoff round whose remaining finalists all have byes.
+            return (
+                self.stage != Round.Stage.SWISS
+                and bool(self._byes)
+                and self.all_players_assigned
+            )
         for pod in self.pods:
             if not pod.done:
                 return False
@@ -4164,7 +4166,10 @@ class Round(IRound):
                 key=lambda x: standings_index.get(x, len(standings)),
             )
         else:
-            active_players_set = self.active_players  # Cache set lookup
+            # A winner or bye holder who has dropped since keeps the place:
+            # nobody they beat comes back for it.
+            out = self.dropped_players | set(self.game_loss)
+            cut = self.cut_players
 
             # Collect players in three groups to maintain proper ordering:
             # 1. Byes (sorted by standings)
@@ -4178,7 +4183,7 @@ class Round(IRound):
             )  # Track processed draw pods to avoid duplicates
 
             for p in standings:
-                if p not in active_players_set:
+                if p in cut:  # seated or given a bye by hand: not a finalist
                     continue
 
                 # Handle byes
@@ -4203,16 +4208,12 @@ class Round(IRound):
                 ):
                     processed_draw_pods.add(pod)
                     if pod.result:
-                        # Filter to only active players in the draw result
-                        active_in_draw = [
-                            p for p in pod.result if p in active_players_set
-                        ]
-                        if active_in_draw:
-                            advancing_player = min(
-                                active_in_draw,
-                                key=lambda x: standings_index.get(x, len(standings)),
-                            )
-                            draw_players.append(advancing_player)
+                        # The best seed still in; if all are out, the best seed.
+                        advancing_player = min(
+                            pod.result - out or pod.result,
+                            key=lambda x: standings_index.get(x, len(standings)),
+                        )
+                        draw_players.append(advancing_player)
 
             # Sort each group by standings and concatenate in order
             bye_players.sort(key=lambda x: standings_index.get(x, len(standings)))
@@ -4299,6 +4300,17 @@ class Round(IRound):
         seats_required = len(self.unassigned) - sum(
             [max(0, pod.cap - len(pod)) for pod in self.pods if not pod.done]
         )
+        if self.stage != Round.Stage.SWISS and not self._pods and self._cut is not None:
+            # A playoff pairing keeps the stage's table plan: a finalist who is
+            # out leaves their seat empty.
+            prev_round = self.tour.previous_round(self)
+            assert prev_round is not None
+            places = (
+                len(self.tour._players - self._cut)
+                if prev_round.stage == Round.Stage.SWISS
+                else self.stage.value
+            )
+            seats_required = places - len(self._byes)
         if seats_required <= 0:
             return
         limit, given = self._bye_limit()
@@ -4311,51 +4323,67 @@ class Round(IRound):
             pod = Pod(self, start_table + i, cap=size)
             self._pods.append(pod.uid)
 
+    def _played_before(self, player: Player) -> bool:
+        """Whether player had a seat, bye or game loss in an earlier round."""
+        return any(
+            r.get_location_type(player) != Player.ELocation.UNASSIGNED
+            for r in self.tour.rounds[: self.seq]
+        )
+
+    def _finalists(
+        self, standings: list[Player], placed: Container[Player] = ()
+    ) -> list[Player]:
+        """The players who hold a place in this playoff round, best first.
+
+        The top cut is locked: a player who drops during the last Swiss round or
+        later keeps their place. After the
+        first playoff round the places belong to the previous round's winners
+        and bye holders, dropped or not.
+
+        Args:
+            standings: The standings after the previous round.
+            placed: Players who already have a seat, bye or game loss in this
+                round; they made the cut.
+        """
+        prev_round = self.tour.previous_round(self)
+        assert prev_round is not None
+        if prev_round.stage == Round.Stage.SWISS:
+            swiss = self.tour.rounds[: self.seq]
+            out = self._disabled_before_cut | (
+                swiss[-2]._dropped if len(swiss) > 1 else set()
+            )
+            field = {
+                p for p in standings if p.uid not in out and self._played_before(p)
+            }
+        else:
+            field = set(prev_round.advancing_players(standings))
+        return sorted(
+            (p for p in standings if p in field or p in placed),
+            key=lambda p: p not in placed,
+        )[: self.stage.value]
+
     def disable_topcut(self, standings: list[Player]):
         """Disable players who don't advance to top cut.
         They remain in the tournament but won't participate in top cut rounds."""
         prev_round = self.tour.previous_round(self)
         standings = self.tour.get_standings(prev_round)
-
-        # At the first playoff round (previous round is Swiss), draw the
-        # top-N line against active players only - a player who dropped or
-        # was disabled before the cut must not still occupy a top-N slot,
-        # so the next-ranked active player advances instead. A later
-        # playoff round must not re-filter: a semifinalist who drops must
-        # not pull an extra Swiss-standings player into contention.
         # Whoever has a seat, bye or game loss in a round already paired made
-        # the cut, even if they dropped since: nobody takes their place.
+        # the cut.
         placed = {
             p
             for p in standings
             if self._pods and self.get_location_type(p) != Player.ELocation.UNASSIGNED
         }
-        if prev_round is not None and prev_round.stage == Round.Stage.SWISS:
-            eligible = self.active_players | placed
-            standings = [p for p in standings if p in eligible]
-        # A player who joined after the cut was made (no seat, bye or game loss
-        # in any round) is never a finalist, even if the cut is larger than the
-        # field.
-        late = {
-            p
-            for p in standings
-            if self._pods
-            and p not in placed
-            and all(
-                r.get_location_type(p) == Player.ELocation.UNASSIGNED
-                for r in self.tour.rounds[: self.seq]
-            )
-        }
-        standings = sorted(
-            (p for p in standings if p not in late), key=lambda p: p not in placed
-        )
-
-        # Cut players from bottom of standings until we reach top_cut size
-        cut = {p.uid for p in (*standings[self.stage.value :], *late)}
         if self._cut is None:
-            self._cut = cut | self._disabled_before_cut | self._dropped
+            finalists = {p.uid for p in self._finalists(standings, placed)}
+            self._cut = self.tour._players - finalists
         else:
-            self._cut |= cut
+            # The cut stands; whoever joined since is left out too.
+            self._cut |= {
+                p.uid
+                for p in standings
+                if p not in placed and not self._played_before(p)
+            }
 
     def create_pairings(self, seed: int | None = None) -> None:
         """Executes the pairing logic to assign players to pods.
@@ -4377,11 +4405,19 @@ class Round(IRound):
 
         Raises:
             ValueError: If the unassigned players cannot be seated (see
-                `_require_seats`).
+                `_require_seats`, and the pairing logic's own checks). The
+                round is then left as it was.
         """
         if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
             raise TypeError(f"seed must be an int, not {type(seed).__name__}")
         prev_round = self.tour.previous_round(self)
+        before = (
+            self.seed,
+            None if self._cut is None else set(self._cut),
+            set(self._byes),
+            self.seat_rule,
+        )
+        existing = set(self._pods)
         # A re-pair makes the cut again, so a stale one goes.
         if not self._cut_stands:
             self._cut = None
@@ -4390,32 +4426,37 @@ class Round(IRound):
         elif self.seed is None:
             prev_seed = prev_round.seed if prev_round is not None else None
             self.seed = random.getrandbits(32) if prev_seed is None else prev_seed
-        if self.stage != Round.Stage.SWISS:
-            standings = self.tour.get_standings(prev_round)
-            self.disable_topcut(standings)
-            # Called for every playoff round, not just a hard-coded subset:
-            # the base IPairingLogic.advance_topcut is a no-op, so a stage
-            # whose pairing logic doesn't give seeded byes is unaffected.
-            self.logic.advance_topcut(self, cast(list[IPlayer], standings))
-        elif prev_round is not None and self.cuts_field:
-            self._cut = {
-                p.uid
-                for p in self.tour.ruleset.swiss_eliminations(
-                    self, self.tour.get_standings(prev_round)
-                )
-            }
-
-        seated = {pod.uid: len(pod) for pod in self.pods if len(pod)}
-        existing = set(self._pods)
-        self.create_pods()
-        pods = [p for p in self.pods if all([not p.done, len(p) < p.cap])]
-        self._require_seats(pods)
-
-        # The inputs stay fixed while pairing, so digest them once for every
-        # draw instead of once per draw (per pod for seats).
-        self._digest = self.input_digest()
         try:
+            if self.stage != Round.Stage.SWISS:
+                standings = self.tour.get_standings(prev_round)
+                self.disable_topcut(standings)
+                # Called for every playoff round, not just a hard-coded subset:
+                # the base IPairingLogic.advance_topcut is a no-op, so a stage
+                # whose pairing logic doesn't give seeded byes is unaffected.
+                self.logic.advance_topcut(self, cast(list[IPlayer], standings))
+            elif prev_round is not None and self.cuts_field:
+                self._cut = {
+                    p.uid
+                    for p in self.tour.ruleset.swiss_eliminations(
+                        self, self.tour.get_standings(prev_round)
+                    )
+                }
+
+            seated = {pod.uid: len(pod) for pod in self.pods if len(pod)}
+            self.create_pods()
+            pods = [p for p in self.pods if all([not p.done, len(p) < p.cap])]
+            self._require_seats(pods)
+
+            # The inputs stay fixed while pairing, so digest them once for every
+            # draw instead of once per draw (per pod for seats).
+            self._digest = self.input_digest()
             self.logic.make_pairings(self, cast(set[IPlayer], self.unassigned), pods)
+            if self.stage != Round.Stage.SWISS:
+                # Tables whose finalists are all out.
+                for pod in self.pods:
+                    if pod.uid not in existing and not len(pod):
+                        self.remove_pod(pod)
+                pods = [p for p in pods if p.uid in self._pods]
 
             if self.seq < self.tour.config.n_rounds and self.tour.ruleset.SEAT_BALANCING:
                 ruleset = self.tour.ruleset
@@ -4429,11 +4470,27 @@ class Round(IRound):
             for pod in self.pods:
                 if pod.uid not in existing and not len(pod):
                     self.remove_pod(pod)
+            self.seed, self._cut, byes, self.seat_rule = before
+            self._byes.clear()
+            self._byes.update(byes)
             raise
         finally:
             self._digest = None
 
         self.sort_pods(seated)
+        self._award_walkovers()
+
+    def _award_walkovers(self) -> None:
+        """Gives a playoff table with one player left, the others dropped or
+        with a game loss, to that player: one game won. Tables that reported
+        keep their result."""
+        if self.stage == Round.Stage.SWISS:
+            return
+        out = self._dropped | self._game_loss
+        for pod in self.pods:
+            left = [uid for uid in pod._players if uid not in out]
+            if len(pod) > 1 and len(left) == 1 and not pod.done:
+                pod._games = [IGameResult(frozenset(left))]
 
     def _bye_limit(self) -> tuple[int, int]:
         """The byes this pairing may reach, and those already given that count
@@ -4632,7 +4689,9 @@ class Round(IRound):
                     "Can't drop player in a completed pod in a previous round."
                 )
             # pod.remove_player(player)
-        cast(Round, self.tour.last_round)._dropped.add(player.uid)
+        live = cast(Round, self.tour.last_round)
+        live._dropped.add(player.uid)
+        live._award_walkovers()
 
     def disable_player(self, player: Player, set_disabled: bool = True):
         if self.done and self != self.tour.last_round:

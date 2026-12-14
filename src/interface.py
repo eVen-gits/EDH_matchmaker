@@ -342,7 +342,8 @@ class IPairingLogic(ABC):
         """Called once per playoff round before make_pairings.
 
         The base implementation is a no-op, correct for ordinary Swiss
-        pairing. Top-cut pairing logics override this to give seeded byes.
+        pairing. Top-cut pairing logics override this to give seeded byes,
+        to players the round's cut did not leave out.
 
         Args:
             tour_round: The current round.

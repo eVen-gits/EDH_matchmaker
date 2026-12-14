@@ -68,7 +68,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   format `1.4` saves each round's `seed` and the engine version
   (`generator.version`, from the new `src.__version__`).
 
+### Changed
+- The top cut is locked when the last Swiss round ends. A player in the cut
+  who drops during that round or later keeps their place, also after Reset
+  pods: the next Swiss player is no longer brought in, and no seed moves up.
+- A playoff player who drops or gets a game loss no longer needs the organizer
+  to report the opponent. In a paired 1v1 match the opponent wins it (one game
+  won); before pairing they get a bye. In Commander and Catan the table is
+  played by those who remain, the seat stays empty, and the last player at a
+  table wins it. Reset the table's result to report it differently.
+
 ### Fixed
+- A playoff player who was already beaten is no longer brought back when a
+  winner drops. In a 1v1 bracket this stopped pairing with "more than one
+  surviving player on one side of a bracket block"; a Commander or Catan
+  playoff seated the loser.
+- Dropping a player who never played, and who was added before the current
+  round was created, no longer raises `ValueError: list.remove(x): x not in
+  list`.
+- Pairing a Commander or Catan final after the organizer removed every
+  finalist from its table by hand raised `IndexError`; it now raises a
+  `ValueError` that says who cannot be seated, and changes nothing.
 - Pairing into a round under way (late players, tables filled by hand) no
   longer changes the other tables: every table that receives no new player
   keeps its seat order, including one set by hand, and every table keeps its
