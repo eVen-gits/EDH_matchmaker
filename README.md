@@ -22,6 +22,10 @@ multiplayer pods), 1v1 Magic and Catan. A tournament's game is an explicit choic
 - **1v1 Magic support**: Play/report best-of-N matches, single-elimination
   top cut seeded by Swiss standings, and MTR-standard tiebreakers (OMW, GW,
   OGW).
+- **1v1 round robin**: Every player meets every other player once. Pick
+  `RoundRobin` as the pairing logic of every Swiss round, and set the number of rounds to one
+  less than the number of players (the number of players if it is odd). See
+  [`PairingRoundRobin`](docs/tournament-log-spec.md#pairingroundrobin).
 - **Catan support**: Catan tournaments (catanevents.com tournament rules):
   3-4 player tables with no byes, victory points in every report, ranking by
   wins, then total VP, VP%, 2nd and 3rd places, a 3-game preliminary schedule

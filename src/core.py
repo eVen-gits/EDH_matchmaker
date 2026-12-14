@@ -2242,9 +2242,10 @@ class Tournament(ITournament):
             The plan: which players move, from and to which tables.
 
         Raises:
-            ValueError: If mode is unknown, the last round is finished or a
-                playoff round, or a player is at a reported table or has
-                neither a seat nor a bye in the last round.
+            ValueError: If mode is unknown, the last round is finished, a
+                playoff round or a round robin round, or a player is at a
+                reported table or has neither a seat nor a bye in the last
+                round.
         """
         live = self.last_round
         if mode not in REPAIR_MODES:
@@ -4148,7 +4149,8 @@ class Round(IRound):
 
         A round is considered done if all pods within it have reported results
         (i.e., no pending pods remain). A playoff round whose remaining
-        finalists all have byes is done once the round before it is.
+        finalists all have byes is done once the round before it is. A round
+        robin round of byes only is done once every active player is assigned.
 
         Returns:
             bool: True if the round is done, False otherwise.

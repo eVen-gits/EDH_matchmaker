@@ -96,9 +96,9 @@ seeding as they were leaves the round alone.
 
 A **repair** is `Tournament.repair_pairings(players, mode, apply)`: after a
 correction, it moves as few players as possible in an ordinary Swiss last
-round. Only players at unreported tables, or with a bye, move, and table
-numbers stay. Modes are `REPAIR_MODES`. `apply=False` returns the
-`RepairPlan` and leaves the round unchanged. The `pods` and `open` modes
+round (never a round robin, whose pairings ignore results). Only players at
+unreported tables, or with a bye, move, and table numbers stay. Modes are
+`REPAIR_MODES`. `apply=False` returns the `RepairPlan` and leaves the round unchanged. The `pods` and `open` modes
 hand a *partial* field to the round's own pairing logic, so a pairing
 logic must pair only the `players` it is given, never
 `tour_round.active_players`.
@@ -205,14 +205,15 @@ results, before standings are recomputed.
 
 ## Bye
 
-A player who could not be seated in a pod this round (odd player count) and
-receives bye points instead of playing.
+A player who could not be seated in a pod this round (odd player count, or a
+scheduled opponent who is out) and receives bye points instead of playing.
 
 **Lives in:** `src/core.py` (`TournamentConfiguration.allow_bye`,
 `max_byes`)
 **Invariant:** `max_byes` caps the byes one Swiss round may give, not the byes
 one player gets across the tournament — exceeding it changes pairing
-behavior, it isn't just a display limit.
+behavior, it isn't just a display limit. It does not limit a pairing logic
+that sets `WALKOVER_BYES` (`src/interface.py`).
 
 ## `IHashable` / `CACHE`
 
