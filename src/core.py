@@ -17,7 +17,7 @@ import random
 import tempfile
 import threading
 from collections.abc import Container, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from enum import Enum, IntEnum
 from itertools import combinations
@@ -1908,7 +1908,11 @@ class Tournament(ITournament):
             stage,
             logic,
             dropped=prev_round._dropped if prev_round else None,
-            disabled=prev_round._disabled if prev_round else None,
+            disabled=(
+                prev_round._disabled_before_cut | (prev_round._cut or set())
+                if prev_round
+                else None
+            ),
         )
         self._rounds.append(new_round.uid)
         self.tour_round = new_round
@@ -1971,7 +1975,7 @@ class Tournament(ITournament):
 
     @TournamentAction.action
     def delete_round(self, tour_round: Round) -> bool:
-        """Deletes a round from the tournament if it's not completed.
+        """Deletes the last round from the tournament unless its tables have all reported.
 
         This method removes the round from the tournament and clears all its pods and bye list.
         Players who dropped during it stay dropped, and players disabled or
@@ -1983,7 +1987,7 @@ class Tournament(ITournament):
         Returns:
             True if the round was successfully deleted, False otherwise.
         """
-        if tour_round.done:
+        if tour_round.done and tour_round.pods:
             return False
 
         if self.last_round != tour_round:
@@ -2024,11 +2028,12 @@ class Tournament(ITournament):
         Returns:
             True if pods were reset, False otherwise.
         """
-        if not self.tour_round:
+        tour_round = self.tour_round
+        if not tour_round:
             return False
-        if not self.tour_round.done:
-            return self.tour_round.reset_pods()
-        return False
+        if tour_round.done and (tour_round.pods or tour_round != self.last_round):
+            return False
+        return tour_round.reset_pods()
 
     @TournamentAction.action
     def manual_pod(self, players: list[Player]):
@@ -2152,7 +2157,9 @@ class Tournament(ITournament):
         Computed without live's own cut, as Round.create_pairings does.
         """
         prev = self.previous_round(live) if live is not None else None
-        if live is None or prev is None or not live.pods:
+        if live is None or prev is None:
+            return None
+        if not live.pods and not live._paired_without_pods:
             return None
         if not live.cuts_field:
             return None
@@ -2169,9 +2176,9 @@ class Tournament(ITournament):
         """Pairs live again in full after a correction changed its field.
 
         Raises:
-            ValueError: If a table of live has reported.
+            ValueError: If a table of live has reported; a walkover is no report.
         """
-        if any(pod.done for pod in live.pods):
+        if any(pod.done and not pod.walkover for pod in live.pods):
             raise ValueError(
                 f"The correction changes who plays in round {live.seq + 1}, "
                 "which already has results."
@@ -2180,6 +2187,7 @@ class Tournament(ITournament):
         layout = {pod: list(pod._players) for pod in live.pods}
         byes, cut = set(live._byes), live._cut
         live.reset_pods()
+        live._cut = None
         try:
             live.create_pairings()
         except Exception:
@@ -2188,6 +2196,7 @@ class Tournament(ITournament):
                 pod._players[:] = uids
             live._byes, live._cut = byes, cut
             live.refresh_player_location_map()
+            live._award_walkovers()
             raise
 
     @TournamentAction.action
@@ -2439,24 +2448,35 @@ class Tournament(ITournament):
         """Toggles the game loss status for player(s).
 
         If a player is assigned a game loss, they are removed from their pod and marked as having lost.
-        If they already have a game loss, it is removed.
+        If they already have a game loss, it is removed, and so is a walkover that
+        depended on it. A reported result always stays.
 
         Args:
             players: The player or iterable of players to toggle game loss for.
+
+        Raises:
+            ValueError: If a walkover given or taken back in the previous round
+                would change a last round that already has results.
         """
         if not isinstance(players, Iterable):
             players = [players]
+        tour_round = cast(Round, self.tour_round)
+
+        def toggle(player: Player, pod: Pod | None) -> None:
+            if player.uid in tour_round._game_loss:
+                tour_round._game_loss.remove(player.uid)
+                if pod is not None and pod.walkover:
+                    pod.reset_result()
+            else:
+                player.set_result(tour_round, Player.EResult.LOSS)
+            tour_round._award_walkovers()
 
         for player in players:
-            if player.uid in self.tour_round._game_loss:
-                self.tour_round._game_loss.remove(player.uid)
+            pod = player.pod(tour_round)
+            if pod is None or (pod.done and not pod.walkover):
+                toggle(player, pod)
             else:
-                # if player.pod(self.tour_round) is not None:
-                #    self.remove_player_from_pod(player)
-                player.set_result(self.tour_round, Player.EResult.LOSS)
-                # Log.log('{} assigned a game loss.'.format(
-                #    player.name), level=Log.Level.INFO)
-                self.tour_round._award_walkovers()  # pyright: ignore[reportOptionalMemberAccess]
+                self._correct(pod, functools.partial(toggle, player, pod))
 
     @TournamentAction.action
     def toggle_bye(self, players: Iterable[Player] | Player):
@@ -3632,7 +3652,7 @@ class Pod(IPod):
                     if game.scores is None
                     else tuple(kv for kv in game.scores if kv[0] != player.uid)
                 )
-                new_games.append(IGameResult(winners, scores))
+                new_games.append(replace(game, winners=winners, scores=scores))
         self._games = new_games
 
     def reset_result(self):
@@ -3669,6 +3689,12 @@ class Pod(IPod):
     @property
     def done(self) -> bool:
         return self.result_type != Pod.EResult.PENDING
+
+    @property
+    def walkover(self) -> bool:
+        """Whether the engine gave this result, not a report (see
+        Round._award_walkovers)."""
+        return any(g.walkover for g in self._games)
 
     @property
     def tour(self) -> Tournament:
@@ -3861,6 +3887,8 @@ class Pod(IPod):
         out: dict[str, Any] = {"winners": sorted(str(u) for u in g.winners)}
         if g.scores is not None:
             out["scores"] = [[str(u), v] for u, v in g.scores]
+        if g.walkover:
+            out["walkover"] = True
         return out
 
     @classmethod
@@ -3886,6 +3914,7 @@ class Pod(IPod):
                         if isinstance(g, dict) and g.get("scores") is not None
                         else None
                     ),
+                    isinstance(g, dict) and g.get("walkover", False),
                 )
                 for g in games
             ]
@@ -4059,9 +4088,22 @@ class Round(IRound):
 
     @property
     def _cut_stands(self) -> bool:
-        """Whether the cut is final: while a playoff round has pods, nobody
-        below it returns."""
-        return bool(self._pods) and self.stage != Round.Stage.SWISS
+        """Whether the cut is final: while a playoff round has pods, or only
+        byes, nobody below it returns."""
+        return self.stage != Round.Stage.SWISS and (
+            bool(self._pods) or (bool(self._byes) and self._paired_without_pods)
+        )
+
+    @property
+    def _paired_without_pods(self) -> bool:
+        """Whether this is a playoff round whose cut is made and needs no table:
+        each finalist has a bye or is out. A late player is no finalist."""
+        return (
+            self.stage != Round.Stage.SWISS
+            and not self._pods
+            and self._cut is not None
+            and not any(self._played_before(p) for p in self.unassigned)
+        )
 
     @property
     def pods(self) -> list[Pod]:
@@ -4086,17 +4128,17 @@ class Round(IRound):
         """Checks if the round is completed.
 
         A round is considered done if all pods within it have reported results
-        (i.e., no pending pods remain).
+        (i.e., no pending pods remain). A playoff round whose remaining
+        finalists all have byes is done once the round before it is.
 
         Returns:
             bool: True if the round is done, False otherwise.
         """
         if len(self._pods) == 0:
-            # A playoff round whose remaining finalists all have byes.
             return (
-                self.stage != Round.Stage.SWISS
-                and bool(self._byes)
-                and self.all_players_assigned
+                self._paired_without_pods
+                and bool(self._byes - (self._cut or set()))
+                and self.tour.rounds[self.seq - 1].done
             )
         for pod in self.pods:
             if not pod.done:
@@ -4310,7 +4352,7 @@ class Round(IRound):
                 if prev_round.stage == Round.Stage.SWISS
                 else self.stage.value
             )
-            seats_required = places - len(self._byes)
+            seats_required = places - len(self._byes - self._cut)
         if seats_required <= 0:
             return
         limit, given = self._bye_limit()
@@ -4335,10 +4377,10 @@ class Round(IRound):
     ) -> list[Player]:
         """The players who hold a place in this playoff round, best first.
 
-        The top cut is locked: a player who drops during the last Swiss round or
-        later keeps their place. After the
-        first playoff round the places belong to the previous round's winners
-        and bye holders, dropped or not.
+        The top cut is locked: a player who drops after the last Swiss round was
+        created keeps their place, unless they were disabled. After the first
+        playoff round the places belong to the previous round's winners and bye
+        holders, dropped or not.
 
         Args:
             standings: The standings after the previous round.
@@ -4490,7 +4532,7 @@ class Round(IRound):
         for pod in self.pods:
             left = [uid for uid in pod._players if uid not in out]
             if len(pod) > 1 and len(left) == 1 and not pod.done:
-                pod._games = [IGameResult(frozenset(left))]
+                pod._games = [IGameResult(frozenset(left), walkover=True)]
 
     def _bye_limit(self) -> tuple[int, int]:
         """The byes this pairing may reach, and those already given that count
@@ -4501,12 +4543,12 @@ class Round(IRound):
         gives walkover byes, which have no limit.
         """
         config = self.tour.config
+        if self.stage != Round.Stage.SWISS:
+            if self.logic.WALKOVER_BYES:
+                return len(self.unassigned), 0
+            return 0, len(self._byes)
         limit = config.max_byes if config.allow_bye else 0
-        if not any(len(pod) for pod in self.pods):
-            return limit, 0
-        if self.logic.WALKOVER_BYES:
-            return len(self.unassigned), 0
-        return (limit if self.stage == Round.Stage.SWISS else 0), len(self._byes)
+        return limit, len(self._byes) if any(len(pod) for pod in self.pods) else 0
 
     def _require_seats(self, pods: list[Pod]) -> None:
         """Raises ValueError if the open pods cannot seat the field with the

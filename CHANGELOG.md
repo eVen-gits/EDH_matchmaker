@@ -76,7 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to report the opponent. In a paired 1v1 match the opponent wins it (one game
   won); before pairing they get a bye. In Commander and Catan the table is
   played by those who remain, the seat stays empty, and the last player at a
-  table wins it. Reset the table's result to report it differently.
+  table wins it. Reset the table's result to report it differently; taking the
+  game loss back also clears the win it caused.
 
 ### Fixed
 - A playoff player who was already beaten is no longer brought back when a

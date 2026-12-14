@@ -132,6 +132,7 @@ file now carries `format_version` `"1.4"`:
 - `rounds[].seat_rule` (see [Seat rule](#seat-rule)).
 - `rounds[].disabled_before_cut` and `rounds[].cut` (see [Round
   objects](#round-objects)).
+- `walkover` on a game object (see [Pod objects](#pod-objects)).
 
 ### Reproducibility
 
@@ -355,6 +356,11 @@ array of `[<uid>, <int>]` pairs, one per scored player, sorted by UID
 accept a game without `scores`. When a player is removed from a pod's
 report, that player's pair is removed too.
 
+A game object may also hold `walkover`, optional and absent by default:
+`true` if the software gave the win because every other player at the table was
+out (see [Drops and game losses in
+playoffs](#drops-and-game-losses-in-playoffs)). A reported game never has it.
+
 Each game object's `winners` array encodes that game's outcome by how many
 player UIDs it holds (`minItems: 1` - an empty array is not a valid game;
 "no game played yet" is simply an empty `games` array):
@@ -415,10 +421,11 @@ A round that makes such a cut saves it in `disabled_before_cut` and `cut`.
 ### Drops and game losses in playoffs
 
 The top cut is locked when the last Swiss round ends. A player in the top cut
-who drops during the last Swiss round or later keeps their place: nobody is
-brought in or moved up, also when the pods are reset and the round is paired
-again. A player who dropped before the last Swiss round, or who is disabled,
-gets no place, and the next player takes it. After the first playoff round the
+who drops after the last Swiss round was created keeps their place, also if
+that round was not played yet: nobody is brought in or moved up, also when the
+pods are reset and the round is paired again. A player who dropped before the last Swiss round was created gets no
+place, and the next player takes it. The same applies to a player who was
+disabled, also if they dropped afterwards. After the first playoff round the
 places belong to the winners and bye holders of the previous round; a player
 who lost never returns.
 
@@ -426,9 +433,11 @@ A finalist who is out (dropped, or with a game loss) when a round is paired
 leaves their seat empty. The other places do not change, and a player left
 alone at a table gets a bye. When a paired table has only one player who has
 not dropped and has no game loss, and it has no report yet, that player wins
-it: `games` gets one game with that UID as its only winner and no `scores`,
-under every ruleset. A later report replaces it. A playoff round whose
-remaining finalists all have byes has no pods.
+it: `games` gets one game with that UID as its only winner, no `scores` and
+`walkover: true`, under every ruleset. A later report replaces it. Taking back
+the game loss that caused it clears it. A playoff round whose remaining
+finalists all have byes has no pods. It is finished when the round before it
+is, and a correction to that round can still pair it again.
 
 ### `CommanderRuleset`
 
@@ -533,7 +542,7 @@ in it come first, grouped by their finishing place at their table: after the
 semifinals, places 1-4 are the winners, 5-8 the 2nds, 9-12 the 3rds and 13-16
 the 4ths; after the final, places 1-4 follow the final table. Players tied on
 VP at a table share the better place, so a group can be larger and the next
-one smaller. Within a place, the rule 1.4.2 tiebreakers (total VP, VP%, 2nds,
+one smaller. A finalist with a bye counts as a winner. Within a place, the rule 1.4.2 tiebreakers (total VP, VP%, 2nds,
 3rds, then the UID order as the lot) over the preliminary and playoff games so
 far decide; a final-table game adds the same to every player tied on it.
 Everyone else keeps the previous round's order, so after the final, places
