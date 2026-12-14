@@ -4804,10 +4804,10 @@ class Round(IRound):
 
     def serialize(self) -> dict[str, Any]:
         cut: dict[str, Any] = {}
-        if self.cuts_field:
+        if self.cuts_field or self._disabled_before_cut != self._disabled:
             cut["disabled_before_cut"] = [str(p) for p in self._disabled_before_cut]
-            if self._cut is not None:
-                cut["cut"] = [str(p) for p in self._cut]
+        if self.cuts_field and self._cut is not None:
+            cut["cut"] = [str(p) for p in self._cut]
         return {
             "tour": str(self._tour),
             "seq": self.seq,

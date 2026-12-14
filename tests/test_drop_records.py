@@ -678,11 +678,21 @@ class TestLockedCut(unittest.TestCase):
                 self.assertNotIn(late, t.tour_round.byes)
 
     def test_disabled_then_dropped_in_the_last_swiss_round_gets_no_place(self):
-        t, s = bracket(4)
-        t.disable_player(s[1])
-        t.drop_player(s[1])
-        t.create_pairings()
-        self.assertEqual(tables(t), {names(s[0], s[4]), names(s[2], s[3])})
+        for reloaded in (False, True):
+            for ruleset in ("Mtg1v1Ruleset", "CommanderRuleset"):
+                with self.subTest(reloaded=reloaded, ruleset=ruleset):
+                    t, s = event(ruleset, 16, 4, 4)
+                    t.disable_player(s[1])
+                    t.drop_player(s[1])
+                    if reloaded:
+                        t = reload(t)
+                    t.create_pairings()
+                    expected = (
+                        {names(s[0], s[4]), names(s[2], s[3])}
+                        if ruleset == "Mtg1v1Ruleset"
+                        else {names(s[0], *s[2:5])}
+                    )
+                    self.assertEqual(tables(t), expected)
 
     def test_small_commander_field_is_seated_in_full(self):
         for n, cut in ((9, 16), (10, 16), (13, 16), (14, 16), (11, 13)):
