@@ -382,6 +382,27 @@ class TestPlayoffDrops(unittest.TestCase):
         t.create_pairings()
         self.assertEqual((*tables(t), names(*t.tour_round.byes)), expected)
 
+    def test_old_log_of_a_small_field_keeps_its_bracket(self):
+        """Older versions did not list a player who had dropped in the cut."""
+        t, s = event("Mtg1v1Ruleset", 8, 2, 8)
+        gone = s.pop(2)
+        # As the older version paired it: the seeds below the drop moved up.
+        t.disable_player(gone)
+        t.create_pairings()
+        self.assertEqual(t.tour_round.byes, {s[0]})
+        for winner in (s[4], s[5], s[1]):
+            t.report_win(winner)
+        data = json.loads(json.dumps(t.serialize()))
+        without_cuts(data)
+        for r in data["rounds"]:
+            r["disabled"] = []
+        data["rounds"][-1]["dropped"] = [str(gone.uid)]
+        data["rounds"][-2]["dropped"] = [str(gone.uid)]
+        Tournament.CACHE.clear()
+        t = Tournament.inflate(data)
+        t.create_pairings()
+        self.assertEqual(tables(t), {names(s[0], s[4]), names(s[1], s[5])})
+
     def test_old_log_without_seeds_makes_the_cut_again(self):
         t, _ = event("CommanderRuleset", 20, 2, 4)
         t.create_pairings()
@@ -486,6 +507,25 @@ class TestLockedCut(unittest.TestCase):
         t.create_pairings()
         self.assertNotIn(s[1], t.tour_round.active_players)
         self.assertEqual(len(t.tour_round.active_players), 8)
+
+    def test_drop_without_playing_the_last_swiss_round_gets_no_place(self):
+        # Three wins in three rounds: still in the top 8 after sitting out.
+        t, (leader, *_) = event("Mtg1v1Ruleset", 16, 3, 8)
+        t.config.n_rounds = 4
+        t.create_pairings()
+        t.drop_player(leader)
+        t.reset_pods()
+        t.create_pairings()
+        t.random_results()
+        s = t.get_standings()
+        self.assertIn(leader, s[:8])
+        for steps in (lambda: None, t.reset_pods):
+            steps()
+            t.create_pairings()
+            self.assertEqual(
+                t.tour_round.active_players, {p for p in s[:9] if p != leader}
+            )
+            self.assertFalse(t.tour_round.byes)
 
     def test_drop_after_the_quarterfinals_are_paired(self):
         t, s = bracket(8)
@@ -646,6 +686,164 @@ class TestLockedCut(unittest.TestCase):
                 self.assertEqual(tables(t), plan)
 
 
+class TestDrawnTable(unittest.TestCase):
+    """Project owner's ruling: seat 1 wins a drawn playoff table."""
+
+    def top_16(self):
+        """A top 16 with its first table drawn by everyone, the lowest seed
+        in seat 1, and the others won by seat 2. Returns the drawn table."""
+        t, s = event("CommanderRuleset", 20, 2, 16)
+        t.create_pairings()
+        drawn, *others = t.tour_round.pods
+        order = sorted(range(4), key=lambda i: -s.index(drawn.players[i]))
+        drawn.reorder_players(order)
+        t.report_draw(drawn.players)
+        winners = [pod.players[1] for pod in others]
+        for winner in winners:
+            t.report_win(winner)
+        return t, drawn, winners
+
+    def test_drawn_stage_then_drawn_final(self):
+        for order in ([0, 1, 2, 3], [3, 1, 0, 2]):
+            with self.subTest(order=order):
+                t, drawn, winners = self.top_16()
+                first = drawn.players[0]
+                t.create_pairings()
+                (final,) = t.tour_round.pods
+                self.assertEqual(set(final.players[:3]), set(winners))
+                self.assertEqual(final.players[3], first)
+                final.reorder_players(order)
+                champion = final.players[0]
+                t.report_draw(final.players)
+                self.assertEqual(t.get_standings()[0], champion)
+
+    def test_only_the_drawn_players_count(self):
+        t, _ = event("CommanderRuleset", 16, 2, 4)
+        t.create_pairings()
+        (final,) = t.tour_round.pods
+        t.report_draw(final.players[2:])
+        self.assertEqual(t.get_standings()[0], final.players[2])
+
+    def test_game_loss_passes_the_place_on(self):
+        t, drawn, winners = self.top_16()
+        a, b, c, d = drawn.players
+        t.toggle_game_loss(a)
+        t.create_pairings()
+        self.assertEqual(tables(t), {names(b, *winners)})
+        # In the round before: the final follows.
+        final = t.tour_round
+        t.tour_round = drawn.tour_round
+        t.toggle_game_loss(b)
+        t.tour_round = final
+        self.assertEqual(tables(t), {names(c, *winners)})
+        t.tour_round = drawn.tour_round
+        t.toggle_game_loss([c, d])
+        t.tour_round = final
+        self.assertEqual(tables(t), {names(*winners)})
+
+    def test_drop_never_passes_the_place_on(self):
+        def before(t, p):
+            t.drop_player(p)
+            t.create_pairings()
+
+        def opened(t, p):
+            t.new_round()
+            t.drop_player(p)
+            t.create_pairings()
+
+        def paired_again(t, p):
+            t.create_pairings()
+            t.drop_player(p)
+            t.reset_pods()
+            t.create_pairings()
+
+        for steps in (before, opened, paired_again):
+            with self.subTest(steps=steps.__name__):
+                t, drawn, winners = self.top_16()
+                steps(t, drawn.players[0])
+                self.assertEqual(tables(t), {names(*winners)})
+
+    def test_seat_one_drops_after_a_drawn_final(self):
+        t, _ = event("CommanderRuleset", 16, 2, 4)
+        t.create_pairings()
+        (final,) = t.tour_round.pods
+        t.report_draw(final.players)
+        t.drop_player(final.players[0])
+        self.assertEqual(t.get_standings()[0], final.players[0])
+
+
+class TestEveryoneAtATableHasAGameLoss(unittest.TestCase):
+    def test_1v1_semifinal(self):
+        for order in (1, -1):
+            for together in (True, False):
+                with self.subTest(order=order, together=together):
+                    t, s = bracket(4)
+                    t.create_pairings()
+                    pair = s[1:3][::order]
+                    for step in [pair] if together else pair:
+                        t.toggle_game_loss(step)
+                    pod = s[1].pod(t.tour_round)
+                    self.assertFalse(pod.result)
+                    t.report_win(s[0])
+                    self.assertFalse(t.tour_round.done)
+                    t.toggle_game_loss(pair[0])  # taken back: that player wins
+                    self.assertEqual(pod.result, {pair[0]})
+
+    def test_multiplayer_final(self):
+        for ruleset in ("CommanderRuleset", "CatanRuleset"):
+            for order in (1, -1):
+                with self.subTest(ruleset=ruleset, order=order):
+                    t, s = event(ruleset, 16, 2, 4)
+                    t.create_pairings()
+                    t.drop_player(s[2:4])
+                    t.toggle_game_loss(s[:2][::order])
+                    (pod,) = t.tour_round.pods
+                    self.assertFalse(pod.result)
+                    self.assertFalse(t.tour_round.done)
+
+    def test_walkover_winner_who_drops_keeps_the_place(self):
+        t, s = bracket(4)
+        t.create_pairings()
+        t.drop_player(s[1])
+        t.drop_player(s[2])
+        t.toggle_game_loss(s[1])
+        t.toggle_game_loss(s[1])
+        self.assertEqual(s[2].pod(t.tour_round).result, {s[2]})
+
+
+class TestTablePlan(unittest.TestCase):
+    def test_game_loss_for_a_bye_seed_leaves_the_tables_alone(self):
+        for cut in (7, 10, 13, 40):
+            with self.subTest(cut=cut):
+                t, s = event("CommanderRuleset", 48, 2, cut)
+                t.create_pairings()
+                plan, byes = tables(t), t.tour_round.byes
+                t.toggle_game_loss(s[0])
+                t.reset_pods()
+                t.create_pairings()
+                self.assertEqual(tables(t), plan)
+                self.assertEqual(t.tour_round.byes, byes - {s[0]})
+
+    def test_later_stage_is_planned_for_the_players_who_advanced(self):
+        # 8 byes plus one winner per first-stage table.
+        for n, sizes in ((20, [3, 4, 4]), (24, [4, 4, 4])):
+            with self.subTest(n=n):
+                t, _ = event("CommanderRuleset", n, 2, 40)
+                t.create_pairings()
+                t.random_results()
+                t.create_pairings()
+                self.assertEqual(sorted(len(p) for p in t.tour_round.pods), sizes)
+
+    def test_lone_winner_of_a_tiny_field_ends_the_event(self):
+        t, _ = event("CommanderRuleset", 4, 2, 16)
+        t.create_pairings()
+        (pod,) = t.tour_round.pods
+        t.report_win(pod.players[2])
+        t.create_pairings()
+        self.assertEqual(t.tour_round.byes, pod.result)
+        self.assertTrue(t.tour_round.done)
+
+
 class TestByeOnlyRound(unittest.TestCase):
     """A playoff round with only byes follows corrections, as one with tables."""
 
@@ -775,6 +973,15 @@ class TestDropBeforeAnyGame(unittest.TestCase):
                 t.new_round()
                 self.assertTrue(t.drop_player(late))
                 self.assertNotIn(late, t.players)
+
+    def test_drop_while_an_earlier_round_is_selected(self):
+        t, _ = event("CommanderRuleset", 16, 1)
+        t.config.n_rounds = 3
+        t.create_pairings()
+        late = t.add_player(["Late", "Later"])
+        t.tour_round = t.rounds[0]
+        self.assertTrue(t.drop_player(late))
+        self.assertFalse(t.players & set(late))
 
     def test_player_dropped_before_round_1(self):
         t = Tournament(TournamentConfiguration(auto_export=False))

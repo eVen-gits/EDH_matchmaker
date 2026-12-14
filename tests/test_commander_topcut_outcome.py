@@ -2,8 +2,8 @@
 
 Plays each cut size through every stage of CommanderRuleset.PLAYOFFS, always
 letting the worst-seeded player of each pod win, so seed order alone cannot
-make the assertions pass. Draws are not covered here: the engine advances the
-best-seeded player of a drawn pod (Round.advancing_players).
+make the assertions pass. Drawn tables advance the player in seat 1; see
+tests/test_drop_records.py, TestDrawnTable.
 """
 
 import unittest

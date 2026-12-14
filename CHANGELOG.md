@@ -70,14 +70,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - The top cut is locked when the last Swiss round ends. A player in the cut
-  who drops during that round or later keeps their place, also after Reset
-  pods: the next Swiss player is no longer brought in, and no seed moves up.
+  who took part in that round (a seat, a bye or a game loss) and drops during
+  it or later keeps their place, also after Reset pods: the next Swiss player
+  is no longer brought in, and no seed moves up.
+- A drawn playoff table goes to the player in seat 1 of that table, also in
+  the final; it used to go to the best-ranked drawn player. Only a game loss
+  passes the place to the next seat. A drop does not: the place stays empty.
 - A playoff player who drops or gets a game loss no longer needs the organizer
   to report the opponent. In a paired 1v1 match the opponent wins it (one game
   won); before pairing they get a bye. In Commander and Catan the table is
   played by those who remain, the seat stays empty, and the last player at a
   table wins it. Reset the table's result to report it differently; taking the
-  game loss back also clears the win it caused.
+  game loss back also clears the win it caused, and so does a game loss for
+  the winner. A player with a game loss never wins this way.
+- `Tournament.toggle_game_loss` on a seated player follows the rules for
+  corrections: it refuses a table older than the previous round, and pairs the
+  last round again if its field changes.
+- From the second playoff round on, the tables are planned for the players who
+  advanced, not for the full stage size, so a small field gets fewer, fuller
+  tables.
 
 ### Fixed
 - A playoff player who was already beaten is no longer brought back when a
@@ -86,7 +97,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   playoff seated the loser.
 - Dropping a player who never played, and who was added before the current
   round was created, no longer raises `ValueError: list.remove(x): x not in
-  list`.
+  list`. This also works while an earlier round is selected.
+- A Commander seed with a bye who gets a game loss no longer changes the tables
+  of the other finalists, or stops the pairing, after Reset pods.
 - Pairing a Commander or Catan final after the organizer removed every
   finalist from its table by hand raised `IndexError`; it now raises a
   `ValueError` that says who cannot be seated, and changes nothing.

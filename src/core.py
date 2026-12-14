@@ -1642,8 +1642,8 @@ class Tournament(ITournament):
                 self.tour_round.drop_player(p)
             else:
                 self._players.remove(p.uid)
-                if self.tour_round:
-                    self.tour_round.disable_player(p, set_disabled=False)
+                if self.last_round:
+                    self.last_round.disable_player(p, set_disabled=False)
         return True
         # Log.log('\tRemoved player {}'.format(p.name), level=Log.Level.INFO)
 
@@ -2449,14 +2449,15 @@ class Tournament(ITournament):
 
         If a player is assigned a game loss, they are removed from their pod and marked as having lost.
         If they already have a game loss, it is removed, and so is a walkover that
-        depended on it. A reported result always stays.
+        depended on it. A game loss for the winner of a walkover clears it. A
+        reported result always stays.
 
         Args:
             players: The player or iterable of players to toggle game loss for.
 
         Raises:
-            ValueError: If a walkover given or taken back in the previous round
-                would change a last round that already has results.
+            ValueError: If a player's table is older than the previous round, or
+                the change would alter a last round that already has results.
         """
         if not isinstance(players, Iterable):
             players = [players]
@@ -2465,15 +2466,17 @@ class Tournament(ITournament):
         def toggle(player: Player, pod: Pod | None) -> None:
             if player.uid in tour_round._game_loss:
                 tour_round._game_loss.remove(player.uid)
-                if pod is not None and pod.walkover:
-                    pod.reset_result()
+                voided = player.uid not in tour_round._dropped
             else:
                 player.set_result(tour_round, Player.EResult.LOSS)
+                voided = pod is not None and player in pod.result
+            if voided and pod is not None and pod.walkover:
+                pod.reset_result()
             tour_round._award_walkovers()
 
         for player in players:
             pod = player.pod(tour_round)
-            if pod is None or (pod.done and not pod.walkover):
+            if pod is None:
                 toggle(player, pod)
             else:
                 self._correct(pod, functools.partial(toggle, player, pod))
@@ -4197,7 +4200,10 @@ class Round(IRound):
         Returns:
             list[Player]: The list of players who advance.
                 - For Swiss rounds, typically all active players return.
-                - For Top Cut rounds, only winners (and potentially high-seeded byes) advance.
+                - For Top Cut rounds, bye holders, then table winners, then the
+                  player in seat 1 of each drawn table (the next seat if that
+                  player has a game loss). A player who has dropped since keeps
+                  the place: nobody they beat comes back for it.
         """
         # Create index map for O(1) standings lookup instead of O(n) index() calls
         standings_index = {player: idx for idx, player in enumerate(standings)}
@@ -4208,9 +4214,6 @@ class Round(IRound):
                 key=lambda x: standings_index.get(x, len(standings)),
             )
         else:
-            # A winner or bye holder who has dropped since keeps the place:
-            # nobody they beat comes back for it.
-            out = self.dropped_players | set(self.game_loss)
             cut = self.cut_players
 
             # Collect players in three groups to maintain proper ordering:
@@ -4220,9 +4223,6 @@ class Round(IRound):
             bye_players: list[Player] = []
             win_players: list[Player] = []
             draw_players: list[Player] = []
-            processed_draw_pods: set[Pod] = (
-                set()
-            )  # Track processed draw pods to avoid duplicates
 
             for p in standings:
                 if p in cut:  # seated or given a bye by hand: not a finalist
@@ -4243,19 +4243,20 @@ class Round(IRound):
                     if p in pod.result:
                         win_players.append(p)
 
-                # Handle DRAW results (only process once per pod)
-                elif (
-                    pod.result_type == Pod.EResult.DRAW
-                    and pod not in processed_draw_pods
-                ):
-                    processed_draw_pods.add(pod)
-                    if pod.result:
-                        # The best seed still in; if all are out, the best seed.
-                        advancing_player = min(
-                            pod.result - out or pod.result,
-                            key=lambda x: standings_index.get(x, len(standings)),
-                        )
-                        draw_players.append(advancing_player)
+                # Handle DRAW results
+                elif pod.result_type == Pod.EResult.DRAW:
+                    first = next(
+                        (
+                            x
+                            for x in pod.players
+                            if x in pod.result
+                            and x not in cut
+                            and x.uid not in self._game_loss
+                        ),
+                        None,
+                    )
+                    if p == first:
+                        draw_players.append(p)
 
             # Sort each group by standings and concatenate in order
             bye_players.sort(key=lambda x: standings_index.get(x, len(standings)))
@@ -4347,12 +4348,15 @@ class Round(IRound):
             # out leaves their seat empty.
             prev_round = self.tour.previous_round(self)
             assert prev_round is not None
-            places = (
-                len(self.tour._players - self._cut)
-                if prev_round.stage == Round.Stage.SWISS
-                else self.stage.value
+            places = max(
+                len(self.tour._players - self._cut), min(self.tour.config.pod_sizes)
             )
-            seats_required = places - len(self._byes - self._cut)
+            bye_seeds = self.logic.bye_seeds(
+                self, cast(list[IPlayer], self.tour.get_standings(prev_round))
+            )
+            seats_required = places - len(
+                (self._byes - self._cut) | {p.uid for p in bye_seeds}
+            )
         if seats_required <= 0:
             return
         limit, given = self._bye_limit()
@@ -4377,8 +4381,9 @@ class Round(IRound):
     ) -> list[Player]:
         """The players who hold a place in this playoff round, best first.
 
-        The top cut is locked: a player who drops after the last Swiss round was
-        created keeps their place, unless they were disabled. After the first
+        The top cut is locked: a player who took part in the last Swiss round (a
+        seat, bye or game loss) and drops keeps their place, unless they were
+        disabled. One who dropped without taking part gets none. After the first
         playoff round the places belong to the previous round's winners and bye
         holders, dropped or not.
 
@@ -4390,12 +4395,15 @@ class Round(IRound):
         prev_round = self.tour.previous_round(self)
         assert prev_round is not None
         if prev_round.stage == Round.Stage.SWISS:
-            swiss = self.tour.rounds[: self.seq]
-            out = self._disabled_before_cut | (
-                swiss[-2]._dropped if len(swiss) > 1 else set()
-            )
             field = {
-                p for p in standings if p.uid not in out and self._played_before(p)
+                p
+                for p in standings
+                if p.uid not in self._disabled_before_cut
+                and self._played_before(p)
+                and not (
+                    p.uid in prev_round._dropped
+                    and prev_round.get_location_type(p) == Player.ELocation.UNASSIGNED
+                )
             }
         else:
             field = set(prev_round.advancing_players(standings))
@@ -4856,6 +4864,12 @@ class Round(IRound):
             # An older log: the cut is whoever the previous round did not disable.
             prev_round = cls.get(tour, tour._rounds[new_round.seq - 1])
             before, cut = disabled & prev_round._disabled, disabled
+            if stage != Round.Stage.SWISS:
+                # It did not list the players who had dropped before the pairing.
+                seated = {UUID(x) for pod in data["pods"] for x in pod["players"]}
+                cut = disabled | (
+                    new_round._dropped - seated - new_round._byes - new_round._game_loss
+                )
         else:
             before, cut = disabled, None
         new_round._disabled_before_cut, new_round._cut = before, cut

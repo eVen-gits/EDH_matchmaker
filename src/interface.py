@@ -340,6 +340,20 @@ class IPairingLogic(ABC):
         """
         ...
 
+    def bye_seeds(
+        self, tour_round: IRound, standings: list[IPlayer]
+    ) -> list[IPlayer]:
+        """The finalists whose seed gives them a bye in this playoff round.
+
+        They need no table seat, also if a game loss takes the bye away. The
+        base implementation gives none.
+
+        Args:
+            tour_round: The current round, its cut already made.
+            standings: The standings after the previous round.
+        """
+        return []
+
     def advance_topcut(self, tour_round: IRound, standings: list[IPlayer]) -> None:
         """Called once per playoff round before make_pairings.
 

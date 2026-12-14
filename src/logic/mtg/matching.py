@@ -314,15 +314,8 @@ class PairingBracket(CommonPairing):
             )
         ]
         # A player outside the cut who was given a bye or game loss by hand
-        # takes no finalist's slot. Logs from older versions replaced a
-        # finalist who dropped before the first playoff round; that player
-        # gives way too.
-        cut.sort(
-            key=lambda p: (
-                p in out,
-                p not in placed and p in first.dropped_players,
-            )
-        )
+        # takes no finalist's slot.
+        cut.sort(key=lambda p: p in out)
         seeds = sorted(cut[:n], key=standings.index)
         # A seed slot beyond the actual field (fewer players than top_cut)
         # has no player - treated as already eliminated, same as a dropped

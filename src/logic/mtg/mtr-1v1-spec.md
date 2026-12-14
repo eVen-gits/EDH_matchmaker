@@ -171,7 +171,9 @@ verified against Wizards' software:
   gets the bye; the judge note on the same page says the dropped player's
   opponent does. We follow the judge note, which keeps the 10.4 tree.
 - Our choice: the cut is made when the last Swiss round ends, so a drop
-  reported during that round or later is a drop after the cut.
+  reported during that round or later is a drop after the cut. A player who
+  dropped without taking part in that round (no seat, bye or game loss) left
+  before the cut.
 - After a cut, a dropped player cannot come back in. Before a cut, the
   Head Judge decides.
 
