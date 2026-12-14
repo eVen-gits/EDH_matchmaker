@@ -2447,7 +2447,7 @@ class Tournament(ITournament):
     def toggle_game_loss(self, players: Iterable[Player] | Player):
         """Toggles the game loss status for player(s).
 
-        If a player is assigned a game loss, they are removed from their pod and marked as having lost.
+        A player who is assigned a game loss is marked as having lost and keeps their seat.
         If they already have a game loss, it is removed, and so is a walkover that
         depended on it. A game loss for the winner of a walkover clears it. A
         reported result always stays.
