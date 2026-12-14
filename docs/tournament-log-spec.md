@@ -1049,8 +1049,7 @@ Swiss phase, from round 1 on. A Swiss round with no configured `logic` follows a
 round 1 paired by it.
 
 - **Rounds.** `n` players need `n - 1` rounds (`n` even) or `n` rounds (`n`
-  odd). The writer refuses to pair round 1 when `n_rounds` is larger, and warns
-  when it is smaller. `PairingRoundRobin.schedule_rounds(n)` gives the number.
+  odd). The writer refuses to pair round 1 when `n_rounds` differs. `PairingRoundRobin.schedule_rounds(n)` gives the number.
 - **Round 1** pairs the players by a lot drawn from the round's seed.
 - **Later rounds** are rebuilt from round 1 as logged: no schedule is stored,
   and no seed is read. Let `N` be `n` rounded up to even. Order round 1's pods

@@ -2,7 +2,6 @@ from __future__ import annotations
 from typing import Any
 
 from ..common.pairing import CommonPairing
-from ...core import Log
 from ...interface import IPlayer, IPod, IRound
 
 
@@ -500,16 +499,10 @@ class PairingRoundRobin(CommonPairing):
         n = len(pool) + len(seats) + len(hand_byes)
         needed = self.schedule_rounds(n)
         n_rounds = tour_round.tour.config.n_rounds  # pyright: ignore[reportAttributeAccessIssue]
-        if n_rounds > needed:
+        if n_rounds != needed:
             raise ValueError(
                 f"A round robin of {n} players has {needed} rounds: set the "
                 f"number of rounds to {needed} (it is {n_rounds})."
-            )
-        if n_rounds < needed:
-            Log.log(
-                f"A round robin of {n} players needs {needed} rounds; with "
-                f"{n_rounds}, not every player meets every other.",
-                level=Log.Level.WARNING,
             )
 
         tour_round.rng("round_robin").shuffle(pool)
@@ -537,11 +530,11 @@ class PairingRoundRobin(CommonPairing):
         # Numbers follow from round 1's matches: match k is k against n-1-k,
         # and an odd field's bye is number 0 against the empty last number.
         pairs.sort(key=lambda pair: pair[0].uid)
-        if byed:
-            pairs.insert(0, [byed[0], None])
-        n = 2 * len(pairs)
+        matches: list[tuple[IPlayer, IPlayer | None]] = [(p, None) for p in byed]
+        matches += [(a, b) for a, b in pairs]
+        n = 2 * len(matches)
         numbers: list[IPlayer | None] = [None] * n
-        for k, (a, b) in enumerate(pairs):
+        for k, (a, b) in enumerate(matches):
             numbers[k], numbers[n - 1 - k] = a, b
 
         late = players - set(numbers)
