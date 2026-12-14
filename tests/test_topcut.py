@@ -235,13 +235,10 @@ class TestTopCutNone(unittest.TestCase):
 
 
 class TestTopCutEligibility(unittest.TestCase):
-    """disable_topcut draws the top-N line against active players only, at
-    the first playoff round - a player who dropped before the cut must not
-    still occupy a top-N slot (spec 5: no one replaces a post-cut drop, but
-    that implies the next player DOES advance when someone drops before
-    it)."""
+    """The cut is locked when the last Swiss round ends: a cut player who
+    drops keeps the place and nobody takes it."""
 
-    def test_drop_after_last_swiss_round_lets_5th_place_advance(self):
+    def test_drop_after_last_swiss_round_leaves_5th_place_out(self):
         t = _make_tournament(TournamentConfiguration.TopCut.TOP_4)
         _run_swiss(t, 2)
 
@@ -252,8 +249,8 @@ class TestTopCutEligibility(unittest.TestCase):
         t.drop_player(top4_before_drop[0])
 
         t.create_pairings()
-        self.assertEqual(len(t.tour_round.active_players), 4)
-        self.assertIn(fifth_place, t.tour_round.active_players)
+        self.assertEqual(len(t.tour_round.active_players), 3)
+        self.assertNotIn(fifth_place, t.tour_round.active_players)
         self.assertNotIn(top4_before_drop[0], t.tour_round.active_players)
 
 

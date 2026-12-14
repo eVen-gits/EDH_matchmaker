@@ -328,9 +328,16 @@ class PairingTopCut(CommonPairing):
     )
 
     @override
-    def advance_topcut(self, tour_round: IRound, standings: list[IPlayer]) -> None:
+    def bye_seeds(
+        self, tour_round: IRound, standings: list[IPlayer]
+    ) -> list[IPlayer]:
         n_byes = self._BYES[tour_round.stage.value]  # pyright: ignore[reportAttributeAccessIssue]
-        for p in standings[:n_byes]:
+        cut = tour_round.cut_players  # pyright: ignore[reportAttributeAccessIssue]
+        return [p for p in standings if p not in cut][:n_byes]
+
+    @override
+    def advance_topcut(self, tour_round: IRound, standings: list[IPlayer]) -> None:
+        for p in self.bye_seeds(tour_round, standings):
             if p.location(tour_round) == IPlayer.ELocation.UNASSIGNED:
                 p.set_result(tour_round, IPlayer.EResult.BYE)
 
@@ -340,21 +347,46 @@ class PairingTopCut(CommonPairing):
     ) -> set[IPlayer]:
         if not players:
             return players  # e.g. a late player, who is below the cut
-        if tour_round.stage.value == 4:  # pyright: ignore[reportAttributeAccessIssue]
-            prev_round = tour_round.tour.previous_round(tour_round)  # pyright: ignore[reportAttributeAccessIssue]
-            standings = tour_round.tour.get_standings(prev_round)
-            for p in sorted(players, key=standings.index):
-                pods[0].add_player(p)
-            return players
-
-        standings = tour_round.tour.get_standings(tour_round)
-        assignable_players = sorted(players, key=standings.index)
+        free = [pod.cap - len(pod) for pod in pods]
+        spare = sum(free) - len(players)
+        if spare < 0:
+            names = ", ".join(sorted(p.name for p in players))  # pyright: ignore[reportAttributeAccessIssue]
+            raise ValueError(f"No valid playoff pairing: no table for {names}.")
+        # The final is seated in the standings order before it.
+        tour = tour_round.tour
+        before = tour.get_standings(tour.previous_round(tour_round))  # pyright: ignore[reportAttributeAccessIssue]
+        standings = before
+        if tour_round.stage.value != 4:  # pyright: ignore[reportAttributeAccessIssue]
+            standings = tour.get_standings(tour_round)
+        # Every finalist without a bye holds a seat in the snake, so one who is
+        # out leaves it empty instead of moving the others.
+        held = (
+            tour_round.cut_players  # pyright: ignore[reportAttributeAccessIssue]
+            | tour_round.byes  # pyright: ignore[reportAttributeAccessIssue]
+            | set(self.bye_seeds(tour_round, before))
+        )
+        slots = [p for p in standings if p not in held]
+        fresh = not any(len(pod) for pod in pods)
         n_pods = len(pods)
-        for i, p in enumerate(assignable_players):
+        for i, p in enumerate(slots):
+            if p not in players:
+                if not spare or p.seated(tour_round):  # pyright: ignore[reportAttributeAccessIssue]
+                    continue
+                spare -= 1
             pass_num = i // n_pods
             pos = i % n_pods
             pod_idx = pos if pass_num % 2 == 0 else (n_pods - 1 - pos)
-            for pod in (pods[pod_idx], *pods):  # the next open one if it is full
-                if pod.add_player(p):
-                    break
+            # The next open one if it is full.
+            seat = next(j for j in (pod_idx, *range(n_pods)) if free[j])
+            free[seat] -= 1
+            if p in players:
+                pods[seat].add_player(p)
+
+        if fresh:
+            # A player left alone at a table has nobody to play.
+            for pod in pods:
+                if len(pod) == 1:
+                    (alone,) = pod.players
+                    pod.remove_player(alone)
+                    alone.set_result(tour_round, IPlayer.EResult.BYE)
         return players

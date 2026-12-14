@@ -234,7 +234,8 @@ class CatanRuleset(IRuleset):
 
         The round's players come first, grouped by finishing place at their
         table (after the semifinals: winners 1-4, 2nds 5-8, 3rds 9-12, 4ths
-        13-16; after the final: places 1-4). Within a place, the 1.4.2
+        13-16; after the final: places 1-4). A finalist with a bye counts as
+        a winner. Within a place, the 1.4.2
         tiebreakers (VP, VP%, 2nds, 3rds, lot) over the preliminary and
         playoff games so far decide. Everyone else keeps the previous
         round's order. Until every table of the round has reported, the
@@ -243,7 +244,10 @@ class CatanRuleset(IRuleset):
         base = tour.get_standings(tour.previous_round(tour_round))  # type: ignore[attr-defined]
         if not tour_round.done:  # type: ignore[attr-defined]
             return base
-        place: dict[UUID, int] = {}
+        place: dict[UUID, int] = {
+            p.uid: 1
+            for p in tour_round.byes - tour_round.cut_players  # type: ignore[attr-defined]
+        }
         for pod in tour_round.pods:
             if pod.games:
                 game = pod.games[-1]

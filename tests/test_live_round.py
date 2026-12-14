@@ -550,6 +550,9 @@ class TestPlayoffs(LiveRoundTestCase):
                         t.toggle_game_loss(dropped)
                     t.drop_player(dropped)
                     before = tables(r)
+                    if r.done:  # 1v1: the opponent wins, which ends the round
+                        self.assertEqual(ruleset, "Mtg1v1Ruleset")
+                        continue
                     t.add_player("L")
                     self.assertTrue(t.create_pairings())
                     self.assertEqual(tables(r), before)

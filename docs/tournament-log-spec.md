@@ -132,6 +132,7 @@ file now carries `format_version` `"1.4"`:
 - `rounds[].seat_rule` (see [Seat rule](#seat-rule)).
 - `rounds[].disabled_before_cut` and `rounds[].cut` (see [Round
   objects](#round-objects)).
+- `walkover` on a game object (see [Pod objects](#pod-objects)).
 
 ### Reproducibility
 
@@ -327,8 +328,8 @@ Each entry in the top-level `rounds` array:
 | `uid` | string (UUID) | The round's unique ID. Unique within this file. |
 | `dropped` | array of string (UUID) | Players who left the tournament as of this round, before the next round was created. A later drop is not added to earlier rounds. Files from older versions can list a later drop in earlier rounds too. |
 | `disabled` | array of string (UUID) | Players still in the tournament but not eligible to play this round, for example players eliminated from a playoff cut. |
-| `disabled_before_cut` | array of string (UUID) | Optional. Written for playoff rounds and for every round of a ruleset with Swiss eliminations. Players disabled before this round's own cut: by an earlier round's cut, or by hand. Pairing the round again keeps them disabled. If absent, a reader takes the players that the previous round also disabled. |
-| `cut` | array of string (UUID) | Optional, absent until a pairing makes the round's cut. Everyone that the cut left out. Where a playoff cut leaves out players who had already dropped or were already disabled, it lists them too. If absent together with `disabled_before_cut`, a reader takes `disabled`. |
+| `disabled_before_cut` | array of string (UUID) | Optional. Written for playoff rounds, for every round of a ruleset with Swiss eliminations, and for any other round in which a disabled player has dropped. Players disabled before this round's own cut: by an earlier round's cut, or by hand. Unlike `disabled`, it also lists those who dropped afterwards. Pairing the round again keeps them disabled. If absent, a reader takes the players in `disabled`; for a round that makes a cut, only those that the previous round also disabled. |
+| `cut` | array of string (UUID) | Optional, absent until a pairing makes the round's cut. Everyone that the cut left out. Where a playoff cut leaves out players who had already dropped or were already disabled, it lists them too. A finalist who dropped after the cut was locked is not left out. If absent together with `disabled_before_cut`, a reader takes `disabled`, and for a playoff round also the dropped players who have no seat, bye or game loss in it. |
 | `byes` | array of string (UUID) | Players who received a bye this round instead of a pod. |
 | `game_loss` | array of string (UUID) | Players who received a game loss this round. |
 | `seed` | integer | Optional. The seed this round was paired with. Absent before format `1.4`, and for a round not paired yet. See [Reproducibility](#reproducibility). |
@@ -354,6 +355,11 @@ array of `[<uid>, <int>]` pairs, one per scored player, sorted by UID
 (for example victory points in a game that scores them). A reader must
 accept a game without `scores`. When a player is removed from a pod's
 report, that player's pair is removed too.
+
+A game object may also hold `walkover`, optional and absent by default:
+`true` if the software gave the win because every other player at the table was
+out (see [Drops and game losses in
+playoffs](#drops-and-game-losses-in-playoffs)). A reported game never has it.
 
 Each game object's `winners` array encodes that game's outcome by how many
 player UIDs it holds (`minItems: 1` - an empty array is not a valid game;
@@ -407,10 +413,42 @@ existing behaviour, so Commander and 1v1 Magic are unchanged:
   the round but stay ranked. Pairing the round again replaces its
   eliminations. As with top cut, a player disabled or enabled by hand stays
   so, except that a new cut can leave out a player enabled by hand. The cut of
-  a playoff round that has pods stands: enabling a player it left out takes
-  effect when the round is paired again in full.
+  a playoff round that has pods, or whose remaining finalists all have byes,
+  stands: enabling a player it left out takes effect when the round is paired
+  again in full.
 
 A round that makes such a cut saves it in `disabled_before_cut` and `cut`.
+
+### Drops and game losses in playoffs
+
+The top cut is locked when the last Swiss round ends. A player in the top cut
+who took part in the last Swiss round (a seat, a bye or a game loss) and then
+drops keeps their place: nobody is brought in or moved up, also when the pods
+are reset and the round is paired again. A player who dropped and has no seat,
+bye or game loss in the last Swiss round gets no place, and the next player
+takes it. The same applies to a player who was disabled, also if they dropped
+afterwards. After the first playoff round the places belong to the winners and
+bye holders of the previous round; a player who lost never returns.
+
+If a playoff table is drawn, the player in seat 1 of that table (the first UID
+in the pod's `players`) takes the place, or wins the event if the table is the
+final. Only a game loss passes the place to the next seat among the drawn
+players. If every drawn player has a game loss, nobody advances from that
+table. A drop never passes the place on: it stays with that seat, and is empty
+in the next round. Players who advance by a draw are seeded after the bye
+holders and the table winners in the next round.
+
+A finalist who is out (dropped, or with a game loss) when a round is paired
+leaves their seat empty. The other places do not change, and a player left
+alone at a table gets a bye. When a paired table has only one player who has
+not dropped and has no game loss, and it has no report yet, that player wins
+it: `games` gets one game with that UID as its only winner, no `scores` and
+`walkover: true`, under every ruleset. A later report replaces it. Taking back
+the game loss that caused it clears it, and so does a game loss for its winner:
+if everyone at the table is out, the table has no result. A winner who only
+drops keeps it. A playoff round whose remaining
+finalists all have byes has no pods. It is finished when the round before it
+is, and a correction to that round can still pair it again.
 
 ### `CommanderRuleset`
 
@@ -467,7 +505,9 @@ there are no draws. The game's `scores` is required and lists every seated
 player's victory points (VP), and no one else. A valid report has the winner at
 `victory_points` or more and every other player below it. A win reported
 without VP (`report_win`) is refused. The match `result` is the game's
-`winners`.
+`winners`. The one exception is a playoff table won because every other
+player at it is out (see [Drops and game losses in
+playoffs](#drops-and-game-losses-in-playoffs)): its game has no `scores`.
 
 #### Catan structure
 
@@ -513,7 +553,7 @@ in it come first, grouped by their finishing place at their table: after the
 semifinals, places 1-4 are the winners, 5-8 the 2nds, 9-12 the 3rds and 13-16
 the 4ths; after the final, places 1-4 follow the final table. Players tied on
 VP at a table share the better place, so a group can be larger and the next
-one smaller. Within a place, the rule 1.4.2 tiebreakers (total VP, VP%, 2nds,
+one smaller. A finalist with a bye counts as a winner. Within a place, the rule 1.4.2 tiebreakers (total VP, VP%, 2nds,
 3rds, then the UID order as the lot) over the preliminary and playoff games so
 far decide; a final-table game adds the same to every player tied on it.
 Everyone else keeps the previous round's order, so after the final, places
@@ -1005,10 +1045,11 @@ Single-elimination top-cut pairing (`src/logic/mtg/matching.py`), chosen
 automatically by stage from the ruleset's playoff plan - never a user's
 explicit `pairing_rounds` choice, and reads no parameters. The bracket is
 seeded once, from the standings as of the last Swiss round, filtered to
-the players who made the cut when the first playoff round was paired. It is
-never reseeded afterward, not by results and not when a finalist drops. A
-seed whose bracket opponent has since dropped, or does not exist because the
-field was smaller than `top_cut`, gets a bye and advances instead of being paired;
+the players who made the cut (see [Drops and game losses in
+playoffs](#drops-and-game-losses-in-playoffs)). It is never reseeded
+afterward, not by results and not when a finalist drops. A
+seed whose bracket opponent has dropped, has a game loss, or does not exist
+because the field was smaller than `top_cut`, gets a bye and advances instead of being paired;
 `max_byes` does not limit these byes. When a round under way is paired again,
 an unassigned finalist can only join their own bracket opponent's table; if it
 has no open seat, pairing raises a `ValueError`.

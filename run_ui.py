@@ -1085,8 +1085,8 @@ class MainWindow(QMainWindow):
 
     @UILog.with_status
     def drop_player(self, player_name):
+        # The caller rebuilds the list: a deleted player's row cannot be sorted.
         self.core.drop_player(player_name)
-        self.ui_update_player_list()
 
     @UILog.with_status
     def create_pods(self):

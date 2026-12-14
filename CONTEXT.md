@@ -79,16 +79,19 @@ match's winner(s) from an already-valid report.
 
 ## Correction and repair
 
-A **correction** is a match report or a result reset for a pod in the
-round *before* the last one (`Tournament.report_match`/`reset_result` refuse
-anything older).
+A **correction** is a match report, a result reset or a game-loss toggle for a
+pod in the round *before* the last one
+(`Tournament.report_match`/`reset_result`/`toggle_game_loss` refuse anything
+older).
 Standings are never cached, so it moves them at once. It goes through the
 pod's own round, never `tour_round`: `Round.record_result` also clears the
 winners' bye and game loss in the round it is called on. When the last
 round's field came from the corrected standings (a playoff round, or a
 ruleset's `swiss_eliminations`) and the correction changes that field or
 its seeding, the correction pairs that round again in full, and is refused
-once any of its tables has reported. A correction that leaves the field and
+once any of its tables has reported (a
+[walkover](docs/tournament-log-spec.md#drops-and-game-losses-in-playoffs) is
+not a report). A correction that leaves the field and
 seeding as they were leaves the round alone.
 
 A **repair** is `Tournament.repair_pairings(players, mode, apply)`: after a
@@ -100,7 +103,7 @@ hand a *partial* field to the round's own pairing logic, so a pairing
 logic must pair only the `players` it is given, never
 `tour_round.active_players`.
 
-**Lives in:** `src/core.py` (`Tournament.report_match`,
+**Lives in:** `src/core.py` (`Tournament._correct`,
 `Tournament.repair_pairings`, `RepairPlan`)
 
 ## Ruleset

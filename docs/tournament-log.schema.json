@@ -220,6 +220,10 @@
             "minItems": 2,
             "maxItems": 2
           }
+        },
+        "walkover": {
+          "type": "boolean",
+          "description": "Optional (format 1.4+). True if the software gave this win because every other player at the table was out."
         }
       }
     }

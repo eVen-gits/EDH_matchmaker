@@ -18,7 +18,8 @@ class IGameResult:
     One UID means that player won the game. Two or more mean the game was
     drawn among them. Every other player seated in the pod lost the game.
     ``scores`` optionally records each player's score for the game; Commander
-    and 1v1 MTG never set it.
+    and 1v1 MTG never set it. ``walkover`` marks a win the engine gave because
+    everyone else at the table was out; a reported game never has it.
     """
 
     winners: frozenset[UUID]
@@ -26,6 +27,7 @@ class IGameResult:
     # a tuple sorted by UID so equality and hashing are order-independent.
     # Accepts a mapping or an iterable of (UID, score) pairs; None = unscored.
     scores: tuple[tuple[UUID, int], ...] | None = None
+    walkover: bool = False
 
     def __post_init__(self) -> None:
         winners = frozenset(self.winners)
@@ -338,11 +340,26 @@ class IPairingLogic(ABC):
         """
         ...
 
+    def bye_seeds(
+        self, tour_round: IRound, standings: list[IPlayer]
+    ) -> list[IPlayer]:
+        """The finalists whose seed gives them a bye in this playoff round.
+
+        They need no table seat, also if a game loss takes the bye away. The
+        base implementation gives none.
+
+        Args:
+            tour_round: The current round, its cut already made.
+            standings: The standings after the previous round.
+        """
+        return []
+
     def advance_topcut(self, tour_round: IRound, standings: list[IPlayer]) -> None:
         """Called once per playoff round before make_pairings.
 
         The base implementation is a no-op, correct for ordinary Swiss
-        pairing. Top-cut pairing logics override this to give seeded byes.
+        pairing. Top-cut pairing logics override this to give seeded byes,
+        to players the round's cut did not leave out.
 
         Args:
             tour_round: The current round.
