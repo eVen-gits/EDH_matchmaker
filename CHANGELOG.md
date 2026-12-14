@@ -13,8 +13,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `n` for an odd one (`PairingRoundRobin.schedule_rounds(n)`). A dropped
   player's scheduled opponents get a bye, players cannot be added once round 1
   is paired, and a top cut can follow. See `docs/tournament-log-spec.md`.
-  In the configuration dialog, round 1's round robin pick applies to every
-  round.
 - The Commander seat rule can be set per Swiss round
   (`pairing_rounds[i].ruleset_params.seat_rule`); `config.seat_rule` is the
   value for rounds that set none. Saved logs record the rule that seated each

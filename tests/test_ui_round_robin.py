@@ -54,27 +54,13 @@ class TestRoundRobinThroughTheGui(unittest.TestCase):
         combo = dlg._pairing_combos[seq]
         combo.setCurrentIndex(combo.findData(name))
 
-    def _logics(self, dlg):
-        return [c.currentData() for c in dlg._pairing_combos]
-
-    def test_round_one_pick_applies_to_every_round(self):
-        dlg = self._dialog(3)
-        self._pick(dlg, 0, RR)
-        self.assertEqual(self._logics(dlg), [RR] * 3)
-        dlg.ui.sb_nRounds.setValue(5)  # added rounds follow
-        self.assertEqual(self._logics(dlg), [RR] * 5)
-        self._pick(dlg, 0, "Pairing1v1")
-        self.assertEqual(self._logics(dlg), ["Pairing1v1"] * 5)
-        self._pick(dlg, 2, "PairingRandom")  # ordinary picks stay per round
-        self._pick(dlg, 0, "Pairing1v1")
-        self.assertEqual(self._logics(dlg)[2], "PairingRandom")
-
     def test_full_event(self):
         dlg = self._dialog(5)
         dlg.ui.cb_topCut.setCurrentIndex(
             dlg.ui.cb_topCut.findData(TournamentConfiguration.TopCut.TOP_4)
         )
-        self._pick(dlg, 0, RR)
+        for seq in range(5):
+            self._pick(dlg, seq, RR)
         dlg.apply_choices()
         window = self.window
         for name in ("Ann", "Ben", "Cat", "Dan", "Eve", "Fay", "Gus"):
@@ -85,7 +71,8 @@ class TestRoundRobinThroughTheGui(unittest.TestCase):
         self.assertIn("7 rounds", self.warning.call_args.args[2])
         edit = self.run_ui.TournamentConfigDialog(window, reset=False)
         edit.ui.sb_nRounds.setValue(7)
-        self.assertEqual(self._logics(edit), [RR] * 7)
+        for seq in (5, 6):
+            self._pick(edit, seq, RR)
         edit.apply_choices()
         self.warning.reset_mock()
 

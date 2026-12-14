@@ -130,6 +130,7 @@ file now carries `format_version` `"1.4"`:
   [Reproducibility](#reproducibility)). A file without round seeds still
   loads; its next pairing draws a new seed.
 - `rounds[].seat_rule` (see [Seat rule](#seat-rule)).
+- `rounds[].schedule` (see [`PairingRoundRobin`](#pairingroundrobin)).
 - `rounds[].disabled_before_cut` and `rounds[].cut` (see [Round
   objects](#round-objects)).
 - `walkover` on a game object (see [Pod objects](#pod-objects)).
@@ -137,7 +138,8 @@ file now carries `format_version` `"1.4"`:
 ### Reproducibility
 
 `generator.version`, `config`, `players` (with their `uid`s), the `rounds`
-played so far (each with its `seed`) and the next round's seed are enough to
+played so far (each with its `seed`, and round 1 with its `schedule` if it has
+one) and the next round's seed are enough to
 reproduce the next round's pairing. No other state is needed: a program can
 build a new tournament from these fields alone, rebuild the earlier rounds
 from their pods, results and seeds without pairing them, and pair the next
@@ -149,7 +151,8 @@ differently.
 
 The seed belongs to a round, not to the tournament: there is no top-level
 seed. Each round records the seed it was paired with (`rounds[].seed`). (A
-[`PairingRoundRobin`](#pairingroundrobin) reads only round 1's seed.) The
+[`PairingRoundRobin`](#pairingroundrobin) reads only the seed of the round that
+makes its draw.) The
 seed for a pairing comes from the caller, or else from this rule:
 
 1. If the caller passes a seed, the round uses it. Passing a different seed
@@ -194,7 +197,8 @@ In Python:
   applies.
 - **Stateless rebuild:** add each player with its logged `uid`
   (`tournament.add_player(name=..., uid=UUID(...))`). Rebuild each earlier
-  round with its logged seed (`Round(..., seed=rounds[k]["seed"])`), then call
+  round with its logged seed (`Round(..., seed=rounds[k]["seed"])`). For a round
+  robin, also set round 1's `schedule` attribute from the log. Then call
   `create_pairings(seed=...)` for the next round.
 
 ### Minimal example
@@ -271,7 +275,7 @@ draw, or a pending game).
 | `allow_bye` | bool | If `true`, a leftover player can receive a bye instead of a pod. |
 | `snake_pods` | bool | **Deprecated** (read, never written): old logs used this to choose round 2's Swiss pairing. Round 2 is always `PairingSnake` now (`CommanderRuleset.swiss_pairing_logic`); a reader encountering `snake_pods: false` in an old file should treat round 2 as `PairingDefault` instead (this implementation pins it via `pairing_rounds[1].logic` on load). Absent in files written by this version. |
 | `n_rounds` | int | Number of Swiss rounds. |
-| `max_byes` | int | Most byes a Swiss round may give when `allow_bye` is `true`, counting the byes already given when late players are paired into it. It does not limit the byes one player gets across the tournament. |
+| `max_byes` | int | Most byes a Swiss round may give when `allow_bye` is `true`, counting the byes already given when late players are paired into it. It does not limit the byes one player gets across the tournament, nor the byes of a [`PairingRoundRobin`](#pairingroundrobin). |
 | `auto_export` | bool | If `true`, the writer also produces the plain-text exports described in [Adjacent outputs](#adjacent-outputs-not-part-of-this-format). Does not affect this JSON format. |
 | `standings_export` | object | See below. |
 | `global_wr_seats` | array of float | `CommanderRuleset` only; optional, default in `CommanderConfiguration` (`src/logic/commander/rules.py`). Win rate per seat, seat 1 first; `1 - sum` is the draw rate. Drives simulated results and seat balancing. Older writers stored it for every ruleset; other rulesets ignore it. |
@@ -335,6 +339,7 @@ Each entry in the top-level `rounds` array:
 | `game_loss` | array of string (UUID) | Players who received a game loss this round. |
 | `seed` | integer | Optional. The seed this round was paired with. Absent before format `1.4`, and for a round not paired yet. See [Reproducibility](#reproducibility). |
 | `seat_rule` | string | Optional, `CommanderRuleset` Swiss rounds only. The seat rule that seated this round: `average_seat` or `seat_counts`. See [Seat rule](#seat-rule). |
+| `schedule` | array of string (UUID) or null | Optional, round 1 of a [`PairingRoundRobin`](#pairingroundrobin) only, absent until it is drawn. The player with each number in the round robin; `null` is the bye. |
 | `pods` | array of object | The pods played this round. See [Pod objects](#pod-objects). |
 
 ### Pod objects
@@ -1049,23 +1054,28 @@ Swiss phase, from round 1 on. A Swiss round with no configured `logic` follows a
 round 1 paired by it.
 
 - **Rounds.** `n` players need `n - 1` rounds (`n` even) or `n` rounds (`n`
-  odd). The writer refuses to pair round 1 when `n_rounds` differs. `PairingRoundRobin.schedule_rounds(n)` gives the number.
-- **Round 1** pairs the players by a lot drawn from the round's seed.
-- **Later rounds** are rebuilt from round 1 as logged: no schedule is stored,
-  and no seed is read. Let `N` be `n` rounded up to even. Order round 1's pods
-  by the lower `uid` in each; if `n` is odd, put the player with the round-1
-  bye and an empty slot first, as one more match. Match `k` (from 0) then holds
-  the numbers `k` (its player with the lower `uid`, or the bye player) and
-  `N - 1 - k`. The empty slot is the number `N - 1`: the bye. Table and seat
-  order in the file do not matter.
+  odd). The writer refuses to pair round 1 when `n_rounds` differs.
+  `PairingRoundRobin.schedule_rounds(n)` gives the number.
+- **Round 1** pairs the players by a lot drawn from the round's seed. Tables
+  seated by hand before that keep their match.
+- **Draw.** The draw is saved as round 1's `schedule`: the player with each
+  number, from 0. Its length `N` is `n` rounded up to even. For an odd `n` the
+  last number, `N - 1`, is `null`: the bye. If round 1 was seated wholly by
+  hand, the draw is made and saved when round 2 is paired.
+- **Every round** is paired from that `schedule`. No round is paired from round
+  1's pods, byes or game losses, and no later seed is read. A change to round 1
+  after the draw (a bye, a game loss, a benched player, a deleted or changed
+  table) does not change later rounds. Resetting round 1 while it is the last
+  round removes the draw. A `uid` in `schedule` that is not in `players` is a
+  deleted player, who is out.
 - **Schedule.** The FIDE Berger table (FIDE Handbook C.05, Annex 1). With
   `m = N - 1` and, for round `r` (from 0), `s = r * N/2 mod m`: the first match
   is `(s, m)` for even `r` and `(m, s)` for odd `r`; then `((i + s) mod m,
   (m - i + s) mod m)` for `i` from 1 to `N/2 - 1`. The first number of a match
   takes the first seat.
 - **Drops.** A player whose scheduled opponent is out (dropped, disabled, or
-  given a bye or game loss by hand) gets a bye. A round may then have byes and
-  no pods; it is complete.
+  given a bye or game loss by hand) gets a bye. `max_byes` does not limit these
+  byes. A round may then have byes and no pods; it is complete.
 - **Late players** cannot be added once round 1 is paired, and a round robin
   round cannot be repaired after a correction.
 

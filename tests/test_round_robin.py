@@ -3,8 +3,11 @@ import os
 import tempfile
 import unittest
 from itertools import combinations
+from uuid import UUID
 
-from src.core import Round, Tournament, TournamentAction, TournamentConfiguration
+from jsonschema import Draft202012Validator
+
+from src.core import Player, Round, Tournament, TournamentAction, TournamentConfiguration
 from src.logic.mtg.matching import berger_round
 
 TournamentAction.LOGF = False
@@ -187,9 +190,6 @@ class TestRoundRobin(unittest.TestCase):
     def test_schedule_rounds(self):
         logic = Tournament.get_pairing_logic(RR)
         self.assertEqual([logic.schedule_rounds(n) for n in (4, 5, 8)], [3, 5, 7])
-        self.assertIsNone(
-            Tournament.get_pairing_logic("Pairing1v1").schedule_rounds(4)
-        )
 
     def test_offered_for_1v1_only(self):
         self.assertIn(
@@ -237,6 +237,163 @@ class TestRoundRobin(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "round robin"):
             tour.add_player("Late")
         self.assertEqual(len(tour.players), 4)
+
+    def test_player_can_join_after_a_table_is_seated_by_hand(self):
+        tour = make(4, n_rounds=5)
+        tour.new_round()
+        tour.manual_pod(sorted(tour.players, key=lambda p: p.uid)[:2])
+        tour.add_player("Fifth")
+        rounds = [play(tour) for _ in range(5)]
+        self.assert_complete(tour, rounds)
+
+    def assert_complete(self, tour, rounds, missed=()):
+        """Every pair meets exactly once, except the `missed` pairs."""
+        met = meetings(rounds)
+        self.assertEqual(len(met), len(set(met)))
+        pairs = {frozenset(x) for x in combinations([p.uid for p in tour.players], 2)}
+        self.assertEqual(set(met), pairs - set(missed))
+
+    def no_show(self, tour, drop):
+        """Round 1's first table: one player is absent, the other gets a bye."""
+        opponent, absent = tour.tour_round.pods[0].players
+        tour.toggle_bye(opponent)
+        tour.bench_players(absent)
+        tour.toggle_game_loss(absent)
+        for pod in tour.tour_round.pods:
+            tour.report_win(pod.players[0])
+        if drop:
+            tour.drop_player(absent)
+        self.assertTrue(tour.tour_round.done)
+        return opponent, absent
+
+    def test_round_one_no_show_who_drops_leaves_the_schedule_intact(self):
+        for by_hand in (False, True):
+            with self.subTest(by_hand=by_hand):
+                tour = make(5)
+                if by_hand:
+                    tour.new_round()
+                    order = sorted(tour.players, key=lambda p: p.uid)
+                    tour.manual_pod(order[:2])
+                    tour.manual_pod(order[2:4])
+                    tour.toggle_bye(order[4])
+                else:
+                    tour.create_pairings()
+                _, absent = self.no_show(tour, drop=True)
+                rounds = [tour.tour_round] + [play(tour) for _ in range(4)]
+                self.assert_complete(
+                    tour,
+                    rounds,
+                    {
+                        frozenset({absent.uid, p.uid})
+                        for p in tour.players
+                        if p is not absent
+                    },
+                )
+                for tour_round in rounds[1:]:
+                    self.assertEqual(
+                        len(tour_round.byes) + 2 * len(tour_round.pods), 4
+                    )
+
+    def test_round_one_absence_keeps_the_player_in_the_schedule(self):
+        tour = make(6)
+        tour.create_pairings()
+        pair = self.no_show(tour, drop=False)
+        tour = Tournament.inflate(json.loads(json.dumps(tour.serialize())))
+        rounds = [tour.rounds[0]] + [play(tour) for _ in range(4)]
+        self.assert_complete(tour, rounds, {frozenset(p.uid for p in pair)})
+        self.assertTrue(all(not r.byes for r in rounds[1:]))
+
+    def test_game_loss_for_the_bye_holder_keeps_them_in_the_schedule(self):
+        tour = make(5)
+        first = play(tour)
+        tour.toggle_game_loss(list(first.byes))
+        self.assert_complete(tour, [first] + [play(tour) for _ in range(4)])
+
+    def test_schedule_is_saved_and_loaded(self):
+        for n in (5, 6):
+            with self.subTest(players=n):
+                tour = make(n)
+                play(tour)
+                data = json.loads(json.dumps(tour.serialize()))
+                with open("docs/tournament-log.schema.json") as f:
+                    Draft202012Validator(json.load(f)).validate(data)
+                numbers = data["rounds"][0]["schedule"]
+                self.assertEqual(
+                    sorted(filter(None, numbers)), sorted(str(p.uid) for p in tour.players)
+                )
+                self.assertEqual(numbers[-1] is None, n == 5)
+                # Round 1's tables as changed by hand: they no longer say who
+                # was drawn against whom.
+                one, two = data["rounds"][0]["pods"][:2]
+                one["players"][1], two["players"][1] = (
+                    two["players"][1],
+                    one["players"][1],
+                )
+                Tournament.CACHE.pop(tour.uid)
+                loaded = Tournament.inflate(data)
+                self.assertEqual(loaded.serialize()["rounds"][0]["schedule"], numbers)
+                # The published table, with the numbers the log gives.
+                loaded.config.max_byes = 0
+                second = play(loaded)
+                self.assertEqual(second.seq, 1)
+                table = [(6, 4), (5, 3), (1, 2)]  # FIDE C.05 Annex 1, round 2
+                self.assertEqual(
+                    set(meetings([second])),
+                    {
+                        frozenset(UUID(numbers[i - 1]) for i in pair)
+                        for pair in table
+                        if all(numbers[i - 1] for i in pair)
+                    },
+                )
+
+    def test_reset_round_one_is_drawn_again(self):
+        tour = make(4, n_rounds=5)
+        with self.assertRaises(ValueError):
+            tour.create_pairings()
+        tour.config.n_rounds = 3
+        tour.create_pairings()
+        tour.reset_pods()
+        tour.add_player("Fifth")
+        tour.config.n_rounds = 5
+        self.assert_complete(tour, [play(tour) for _ in range(5)])
+
+    def test_lone_table_without_its_opponent_is_refused_by_name(self):
+        tour = make(6)
+        play(tour)
+        other = Tournament.inflate(json.loads(json.dumps(tour.serialize())))
+        numbers = other.rounds[0].schedule
+        gone, lone = (Player.get(other, numbers[i - 1]) for i in (6, 4))
+        other.drop_player(gone)
+        other.new_round()
+        other.manual_pod([lone])
+        with self.assertRaisesRegex(ValueError, "Pod 1"):
+            other.create_pairings()
+        self.assertEqual([len(pod) for pod in other.tour_round.pods], [1])
+        other.delete_pod(other.tour_round.pods[0])
+        self.assertEqual({p.uid for p in play(other).byes}, {lone.uid})
+
+    def test_too_many_lone_tables_in_round_one_are_refused_by_name(self):
+        tour = make(5)
+        tour.new_round()
+        for p in sorted(tour.players, key=lambda p: p.uid)[:3]:
+            tour.manual_pod([p])
+        with self.assertRaisesRegex(ValueError, "Pod 1, Pod 2, Pod 3"):
+            tour.create_pairings()
+        self.assertEqual([len(pod) for pod in tour.tour_round.pods], [1, 1, 1])
+        self.assertEqual(tour.tour_round.byes, set())
+
+    def test_scheduled_byes_ignore_max_byes(self):
+        tour = make(8, max_byes=1)
+        play(tour)
+        numbers = tour.rounds[0].schedule
+        # FIDE C.05 Annex 1, 7-8 players, round 2: 8-5, 6-4, 7-3, 1-2.
+        tour.drop_player([Player.get(tour, numbers[i - 1]) for i in (8, 6, 7)])
+        tour.create_pairings()
+        byes = {p.uid for p in tour.tour_round.byes}
+        self.assertEqual(byes, {numbers[i - 1] for i in (5, 4, 3)})
+        tour.toggle_bye(Player.get(tour, numbers[4]))
+        self.assertTrue(tour.create_pairings())
+        self.assertEqual({p.uid for p in tour.tour_round.byes}, byes)
 
     def test_wrong_round_count_is_refused(self):
         for n_rounds in (2, 5):

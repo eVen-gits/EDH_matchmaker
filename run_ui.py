@@ -765,7 +765,6 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(icon)
 
     @UILog.with_status
-    @UILog.with_status
     def load_players(self):
         file, ext = QFileDialog.getOpenFileName(
             caption="Select text file with players to load...",
@@ -1062,7 +1061,6 @@ class MainWindow(QMainWindow):
         PlayerListItem.sort_with_context(self.ui.lv_players, context)
         pass
 
-    @UILog.with_status
     @UILog.with_status
     def add_player(self, player_name):
         # player_name = self.ui.le_player_name.text()
@@ -1928,21 +1926,6 @@ class TournamentConfigDialog(QDialog):
             combo.currentIndexChanged.connect(
                 lambda _=None, s=seq, h=holder: self._build_round_param_form(s, h, {})
             )
-            if seq == 0:
-                combo.currentIndexChanged.connect(self._spread_fixed_schedule)
-        self._spread_fixed_schedule()
-
-    def _spread_fixed_schedule(self, *_):
-        """A round robin is set for all rounds at once: round 1's pick goes to
-        the others when it, or theirs, has a fixed schedule."""
-        def fixed(combo):
-            name = combo.currentData()
-            return bool(name) and Tournament.get_pairing_logic(name).FIXED_SCHEDULE
-
-        for combo in self._pairing_combos[1:]:
-            first = self._pairing_combos[0]
-            if fixed(first) or fixed(combo):
-                combo.setCurrentIndex(first.currentIndex())
 
     def _build_round_param_form(self, seq, holder, param_seed):
         """(Re)builds the parameter widgets for one round's selected logic.
