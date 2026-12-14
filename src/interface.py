@@ -297,7 +297,17 @@ class IPairingLogic(ABC):
     # Whether this logic itself gives a bye to each finalist without an
     # opponent. config.max_byes does not limit those byes.
     WALKOVER_BYES: bool = False
+    # Whether round 1 fixes every later round (a round robin): players cannot
+    # join once it is paired, pairings are never repaired, and a round may
+    # consist of byes only.
+    FIXED_SCHEDULE: bool = False
     name: str
+
+    @classmethod
+    def schedule_rounds(cls, n_players: int) -> int | None:
+        """The rounds this logic's fixed schedule has for `n_players`, or
+        None when it has no fixed schedule."""
+        return None
 
     @classmethod
     def supports_pod_sizes(cls, pod_sizes: Sequence[int]) -> bool:

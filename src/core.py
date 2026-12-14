@@ -1526,8 +1526,14 @@ class Tournament(ITournament):
         Raises:
             ValueError: If the player specification is invalid or incomplete, or
                 a UUID repeats (within the batch or against existing players);
-                the whole batch is validated first, so nothing is added.
+                the whole batch is validated first, so nothing is added. Also
+                once round 1 of a round robin is paired.
         """
+        if self._rounds and self.rounds[0]._pods and self.rounds[0].logic.FIXED_SCHEDULE:
+            raise ValueError(
+                "Players cannot be added: the round robin schedule was fixed "
+                "when round 1 was paired."
+            )
 
         # Handle keyword arguments merging with a single positional spec
         if player_attrs and len(specs) == 1 and "name" not in player_attrs:
@@ -2242,6 +2248,8 @@ class Tournament(ITournament):
             raise ValueError("There is no round in progress to repair.")
         if live.stage != Round.Stage.SWISS:
             raise ValueError("A playoff round is only ever paired again in full.")
+        if live.logic.FIXED_SCHEDULE:
+            raise ValueError("A round robin's pairings do not depend on results.")
         if self.previous_round(live) is None:
             raise ValueError("The first round has no earlier result to correct.")
         players = list(dict.fromkeys(players))
@@ -4138,6 +4146,9 @@ class Round(IRound):
             bool: True if the round is done, False otherwise.
         """
         if len(self._pods) == 0:
+            if self.logic.FIXED_SCHEDULE:
+                # Every remaining scheduled opponent may have dropped.
+                return bool(self._byes) and self.all_players_assigned
             return (
                 self._paired_without_pods
                 and bool(self._byes - (self._cut or set()))

@@ -141,8 +141,12 @@ class Mtg1v1Ruleset(IRuleset):
         return [IGameResult(frozenset({u})) for u in order + [winner]]
 
     def swiss_pairing_logic(self, tour: ITournament, seq: int) -> str:
+        # A round robin picked for round 1 carries on.
+        rounds = tour.rounds  # type: ignore[attr-defined]
+        if seq and rounds and rounds[0].logic.FIXED_SCHEDULE:
+            return rounds[0].logic.name
         # Round 1 comes out random anyway: everyone is in one score group
-        # (spec 4.1 step 1), so Pairing1v1 is always the Swiss default.
+        # (spec 4.1 step 1), so Pairing1v1 is otherwise the Swiss default.
         return "Pairing1v1"
 
 

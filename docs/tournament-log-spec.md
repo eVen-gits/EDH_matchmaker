@@ -148,7 +148,8 @@ Reproduction needs the same engine version, since a later version may pair
 differently.
 
 The seed belongs to a round, not to the tournament: there is no top-level
-seed. Each round records the seed it was paired with (`rounds[].seed`). The
+seed. Each round records the seed it was paired with (`rounds[].seed`). (A
+[`PairingRoundRobin`](#pairingroundrobin) reads only round 1's seed.) The
 seed for a pairing comes from the caller, or else from this rule:
 
 1. If the caller passes a seed, the round uses it. Passing a different seed
@@ -976,8 +977,9 @@ for a round only if it supports every size in `config.pod_sizes`. `PairingDefaul
 and `PairingSnake` support `3`, `4`, and `5`; `Pairing1v1` supports `2`;
 `PairingCatanPrelim` and `PairingCatanSerpentine` support `3` and `4`;
 `PairingMinimizeRematches` supports `3` and `4` and is offered only
-under `CommanderRuleset`. `PairingRandom` supports any size. So a tournament with pod sizes `[2]` can use
-`Pairing1v1` or `PairingRandom`. An algorithm can also name the rulesets it is
+under `CommanderRuleset`; `PairingRoundRobin` supports `2` and is offered only
+under `Mtg1v1Ruleset`. `PairingRandom` supports any size. So a 1v1 tournament
+(pod sizes `[2]`) can use `Pairing1v1`, `PairingRandom` or `PairingRoundRobin`. An algorithm can also name the rulesets it is
 offered under: `PairingCatanPrelim`, `PairingCatanSerpentine` and
 `ScoringCatan` are offered only under `CatanRuleset`, so they do not appear for
 Commander's `[4, 3]` pods. These are constraints the writer applies; the format
@@ -1038,6 +1040,37 @@ when that result has a rematch or a pair-down across more than one group.
 A reader reproducing this file's pairings needs the algorithm, not just
 this page - see `src/logic/mtg/mtr-1v1-spec.md` §4.1 for the rules it
 follows and the class's own docstring for the exact weight formula.
+
+### `PairingRoundRobin`
+
+1v1 round robin (`src/logic/mtg/matching.py`), reads no parameters: every
+player meets every other player once, results ignored. It applies to the whole
+Swiss phase, from round 1 on. A Swiss round with no configured `logic` follows a
+round 1 paired by it.
+
+- **Rounds.** `n` players need `n - 1` rounds (`n` even) or `n` rounds (`n`
+  odd). The writer refuses to pair round 1 when `n_rounds` is larger, and warns
+  when it is smaller. `PairingRoundRobin.schedule_rounds(n)` gives the number.
+- **Round 1** pairs the players by a lot drawn from the round's seed.
+- **Later rounds** are rebuilt from round 1 as logged: no schedule is stored,
+  and no seed is read. Let `N` be `n` rounded up to even. Order round 1's pods
+  by the lower `uid` in each; if `n` is odd, put the player with the round-1
+  bye and an empty slot first, as one more match. Match `k` (from 0) then holds
+  the numbers `k` (its player with the lower `uid`, or the bye player) and
+  `N - 1 - k`. The empty slot is the number `N - 1`: the bye. Table and seat
+  order in the file do not matter.
+- **Schedule.** The FIDE Berger table (FIDE Handbook C.05, Annex 1). With
+  `m = N - 1` and, for round `r` (from 0), `s = r * N/2 mod m`: the first match
+  is `(s, m)` for even `r` and `(m, s)` for odd `r`; then `((i + s) mod m,
+  (m - i + s) mod m)` for `i` from 1 to `N/2 - 1`. The first number of a match
+  takes the first seat.
+- **Drops.** A player whose scheduled opponent is out (dropped, disabled, or
+  given a bye or game loss by hand) gets a bye. A round may then have byes and
+  no pods; it is complete.
+- **Late players** cannot be added once round 1 is paired, and a round robin
+  round cannot be repaired after a correction.
+
+A top cut follows the last round robin round as it follows Swiss.
 
 ### `PairingBracket`
 

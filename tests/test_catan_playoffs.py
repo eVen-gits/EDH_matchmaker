@@ -80,7 +80,10 @@ class PlayoffPlanTests(unittest.TestCase):
             scoring([4, 3], "CommanderRuleset"),
             ["ScoringDefault", "ScoringHareruya", "ScoringModifiedHareruya"],
         )
-        self.assertEqual(pairing([2], "Mtg1v1Ruleset"), ["Pairing1v1", "PairingRandom"])
+        self.assertEqual(
+            pairing([2], "Mtg1v1Ruleset"),
+            ["Pairing1v1", "PairingRandom", "PairingRoundRobin"],
+        )
         self.assertEqual(scoring([2], "Mtg1v1Ruleset"), ["Scoring1v1"])
         self.assertEqual(
             pairing([4, 3], "CatanRuleset"),
