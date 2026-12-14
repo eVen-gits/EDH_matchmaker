@@ -1011,7 +1011,8 @@ seed whose bracket opponent has since dropped, or does not exist because the
 field was smaller than `top_cut`, gets a bye and advances instead of being paired;
 `max_byes` does not limit these byes. When a round under way is paired again,
 an unassigned finalist can only join their own bracket opponent's table; if it
-has no open seat, pairing raises a `ValueError`.
+has no open seat, pairing raises a `ValueError`. If both players of a match are
+unassigned, they get an empty table, or a new one if there is none.
 
 ### `PairingCatanPrelim`
 
