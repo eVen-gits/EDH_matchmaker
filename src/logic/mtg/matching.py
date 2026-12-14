@@ -1,5 +1,6 @@
 from __future__ import annotations
-from typing import Any
+from typing import Any, cast
+from uuid import UUID
 
 from ..common.pairing import CommonPairing
 from ...interface import IPlayer, IPod, IRound
@@ -396,3 +397,158 @@ class PairingBracket(CommonPairing):
                 tour_round.remove_pod(pod)
 
         return players
+
+
+def berger_round(n: int, r: int) -> list[tuple[int, int]]:
+    """Round `r` (from 0) of the FIDE Berger table for `n` (even) numbers.
+
+    Args:
+        n: The table size; the numbers are 0 to n-1.
+        r: The round, 0 to n-2.
+
+    Returns:
+        One (first player, second player) pair of numbers per table.
+    """
+    m = n - 1
+    s = r * (n // 2) % m
+    last = (s, m) if r % 2 == 0 else (m, s)  # number m stays put
+    return [last] + [((i + s) % m, (m - i + s) % m) for i in range(1, n // 2)]
+
+
+class PairingRoundRobin(CommonPairing):
+    """1v1 round robin: every player meets every other player once, on the
+    FIDE Berger table, ignoring results.
+
+    Round 1 is drawn by lot. The draw (who has which Berger number) is saved
+    on round 1 as `Round.schedule`, and every round is read from it, so later
+    changes to round 1 do not move anyone. With an odd field the last number
+    is the bye. A player whose scheduled opponent is out gets a bye.
+    """
+
+    IS_COMPLETE = True
+    SUPPORTED_POD_SIZES = (2,)
+    RULESETS = ("Mtg1v1Ruleset",)
+    FIXED_SCHEDULE = True
+    # One round can give several byes (several opponents dropped).
+    WALKOVER_BYES = True
+
+    @classmethod
+    def schedule_rounds(cls, n_players: int) -> int:
+        """n-1 rounds for an even field, n for an odd one."""
+        return n_players - 1 + n_players % 2
+
+    def make_pairings(
+        self, tour_round: IRound, players: set[IPlayer], pods: list[IPod]
+    ) -> set[IPlayer]:
+        rounds = cast(Any, tour_round.tour).rounds
+        if not all(r.logic.FIXED_SCHEDULE for r in rounds[: tour_round.seq]):
+            raise ValueError("A round robin must be used from round 1 on.")
+        first = rounds[0]
+        schedule = first.schedule or self._draw(tour_round, first)
+        matches = self._matches(tour_round, schedule, players)
+
+        seats: dict[Any, IPod] = {p: pod for pod in tour_round.pods for p in pod.players}
+        byes: list[Any] = []
+        joining: list[tuple[IPod, list[Any]]] = []
+        full: list[list[Any]] = []
+        for match in matches:
+            free = [p for p in match if p in players]
+            if len(free) == 2:
+                full.append(free)
+                continue
+            if not free:
+                continue
+            opponent = match[1] if match[0] == free[0] else match[0]
+            pod = seats.get(opponent)
+            if pod is None:  # the bye number, or an opponent who is out
+                byes.append(free[0])
+            elif pod in pods and len(pod) == 1:
+                joining.append((pod, free))
+            else:
+                raise ValueError(
+                    f"No round robin pairing: {opponent.name}, the scheduled "
+                    f"opponent of {free[0].name}, is seated at another table."
+                )
+
+        empty = [pod for pod in pods if not len(pod) and pod.cap >= 2]
+        if len(empty) < len(full):
+            joined = [pod for pod, _ in joining]
+            by_hand = [
+                cast(Any, pod).name
+                for pod in pods
+                if pod not in empty and pod not in joined
+            ]
+            raise ValueError(
+                "No round robin pairing: no scheduled opponent can join "
+                f"{', '.join(by_hand)}, seated by hand. Delete it and pair again."
+            )
+
+        first.schedule = schedule
+        for p in byes:
+            p.set_result(tour_round, IPlayer.EResult.BYE)
+        for pod, free in joining + list(zip(empty, full)):
+            for p in free:
+                pod.add_player(p)
+        for pod in pods:
+            if not len(pod):
+                tour_round.remove_pod(pod)
+        return players
+
+    def _draw(self, tour_round: IRound, first: Any) -> list[UUID | None]:
+        """The player with each Berger number; None is an odd field's bye.
+
+        Round 1's tables keep their match. Everyone else in round 1 is matched
+        by lot, those with a bye or game loss given by hand last. This runs in
+        round 1, or in a later round if round 1 was seated wholly by hand.
+        """
+        tables = [pod for pod in first.pods if len(pod)]
+        if any(len(pod) > 2 for pod in tables):
+            raise ValueError("A round robin table in round 1 has over two players.")
+        matches: list[list[Any]] = [pod.players for pod in tables if len(pod) == 2]
+        half = [pod for pod in tables if len(pod) == 1]
+        seated = {p for pod in tables for p in pod.players}
+        pool = sorted(first.unassigned, key=lambda p: p.uid)
+        if tour_round is first and len(half) > len(pool):
+            raise ValueError(
+                f"No round robin pairing: {', '.join(pod.name for pod in half)}, "
+                f"seated by hand, need {len(half)} opponents and only {len(pool)} "
+                "players are unassigned."
+            )
+        tour_round.rng("round_robin").shuffle(pool)
+        lone = [pod.players[0] for pod in half]
+        matches += [list(pair) for pair in zip(lone, pool)]
+        rest = lone[len(pool) :] + pool[len(lone) :]
+        rest += sorted((first.byes | set(first.game_loss)) - seated, key=lambda p: p.uid)
+        matches += [rest[i : i + 2] for i in range(0, len(rest) - 1, 2)]
+        if len(rest) % 2:
+            matches.insert(0, [rest[-1], None])
+
+        n = sum(p is not None for match in matches for p in match)
+        needed = self.schedule_rounds(n)
+        n_rounds = cast(Any, tour_round.tour).config.n_rounds
+        if n_rounds != needed:
+            raise ValueError(
+                f"A round robin of {n} players has {needed} rounds: set the "
+                f"number of rounds to {needed} (it is {n_rounds})."
+            )
+        # Round 1 of the Berger table is k against N-1-k.
+        numbers = [a for a, _ in matches] + [b for _, b in reversed(matches)]
+        return [None if p is None else p.uid for p in numbers]
+
+    def _matches(
+        self, tour_round: IRound, schedule: list[UUID | None], players: set[IPlayer]
+    ) -> list[tuple[Any, Any]]:
+        """The round's matches; None is the bye, or a player since deleted."""
+        late = [p for p in players if p.uid not in schedule]
+        if late:
+            names = ", ".join(sorted(cast(Any, p).name for p in late))
+            raise ValueError(
+                f"The round robin schedule was fixed in round 1 without {names}: "
+                "drop them to continue."
+            )
+        n = len(schedule)
+        if tour_round.seq >= n - 1:
+            raise ValueError(f"The round robin is complete after {n - 1} rounds.")
+        by_uid = {p.uid: p for p in cast(Any, tour_round.tour).players}
+        numbers = [by_uid.get(uid) for uid in schedule]
+        return [(numbers[i], numbers[j]) for i, j in berger_round(n, tour_round.seq)]

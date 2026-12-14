@@ -1526,8 +1526,19 @@ class Tournament(ITournament):
         Raises:
             ValueError: If the player specification is invalid or incomplete, or
                 a UUID repeats (within the batch or against existing players);
-                the whole batch is validated first, so nothing is added.
+                the whole batch is validated first, so nothing is added. Also
+                once round 1 of a round robin is paired.
         """
+        first = self.rounds[0] if self._rounds else None
+        if first is not None and first.logic.FIXED_SCHEDULE and (
+            first.schedule
+            or len(self._rounds) > 1
+            or (first._pods and first.all_players_assigned)
+        ):
+            raise ValueError(
+                "Players cannot be added: the round robin schedule was fixed "
+                "when round 1 was paired."
+            )
 
         # Handle keyword arguments merging with a single positional spec
         if player_attrs and len(specs) == 1 and "name" not in player_attrs:
@@ -2231,9 +2242,10 @@ class Tournament(ITournament):
             The plan: which players move, from and to which tables.
 
         Raises:
-            ValueError: If mode is unknown, the last round is finished or a
-                playoff round, or a player is at a reported table or has
-                neither a seat nor a bye in the last round.
+            ValueError: If mode is unknown, the last round is finished, a
+                playoff round or a round robin round, or a player is at a
+                reported table or has neither a seat nor a bye in the last
+                round.
         """
         live = self.last_round
         if mode not in REPAIR_MODES:
@@ -2242,6 +2254,8 @@ class Tournament(ITournament):
             raise ValueError("There is no round in progress to repair.")
         if live.stage != Round.Stage.SWISS:
             raise ValueError("A playoff round is only ever paired again in full.")
+        if live.logic.FIXED_SCHEDULE:
+            raise ValueError("A round robin's pairings do not depend on results.")
         if self.previous_round(live) is None:
             raise ValueError("The first round has no earlier result to correct.")
         players = list(dict.fromkeys(players))
@@ -3997,6 +4011,9 @@ class Round(IRound):
         # The seat rule that seated this round; None if none did, or the
         # ruleset has none (see the seat_rule ruleset param).
         self.seat_rule: str | None = None
+        # Round 1 of a fixed schedule: the player with each number in it, None
+        # for the bye. Every round is paired from this, not from round 1's pods.
+        self.schedule: list[UUID | None] | None = None
         self._digest: str | None = None  # input_digest() while pairing
 
         self._pods: list[UUID] = list()
@@ -4132,12 +4149,16 @@ class Round(IRound):
 
         A round is considered done if all pods within it have reported results
         (i.e., no pending pods remain). A playoff round whose remaining
-        finalists all have byes is done once the round before it is.
+        finalists all have byes is done once the round before it is. A round
+        robin round of byes only is done once every active player is assigned.
 
         Returns:
             bool: True if the round is done, False otherwise.
         """
         if len(self._pods) == 0:
+            if self.logic.FIXED_SCHEDULE:
+                # Every remaining scheduled opponent may have dropped.
+                return bool(self._byes) and self.all_players_assigned
             return (
                 self._paired_without_pods
                 and bool(self._byes - (self._cut or set()))
@@ -4315,6 +4336,8 @@ class Round(IRound):
         #    return False
         self._byes.clear()
         self.seat_rule = None
+        if self.tour.last_round is self:
+            self.schedule = None
         for pod in pods:
             self.remove_pod(pod)
         return True
@@ -4547,13 +4570,13 @@ class Round(IRound):
         towards them.
 
         On a round with seated tables the byes given before count. A playoff
-        round has no byes besides its seeded ones, unless its pairing logic
-        gives walkover byes, which have no limit.
+        round has no byes besides its seeded ones. A pairing logic that gives
+        walkover byes has no limit.
         """
         config = self.tour.config
+        if self.logic.WALKOVER_BYES:
+            return len(self.unassigned), 0
         if self.stage != Round.Stage.SWISS:
-            if self.logic.WALKOVER_BYES:
-                return len(self.unassigned), 0
             return 0, len(self._byes)
         limit = config.max_byes if config.allow_bye else 0
         return limit, len(self._byes) if any(len(pod) for pod in self.pods) else 0
@@ -4808,6 +4831,7 @@ class Round(IRound):
             cut["disabled_before_cut"] = [str(p) for p in self._disabled_before_cut]
         if self.cuts_field and self._cut is not None:
             cut["cut"] = [str(p) for p in self._cut]
+        schedule = self.schedule and [None if p is None else str(p) for p in self.schedule]
         return {
             "tour": str(self._tour),
             "seq": self.seq,
@@ -4821,7 +4845,11 @@ class Round(IRound):
             "pods": [pod.serialize() for pod in self.pods],
         } | cut | {
             k: v
-            for k, v in (("seed", self.seed), ("seat_rule", self.seat_rule))
+            for k, v in (
+                ("seed", self.seed),
+                ("seat_rule", self.seat_rule),
+                ("schedule", schedule),
+            )
             if v is not None
         }
 
@@ -4856,6 +4884,8 @@ class Round(IRound):
                 seed=data.get("seed"),
             )
         new_round.seat_rule = data.get("seat_rule")
+        schedule = data.get("schedule")
+        new_round.schedule = schedule and [None if x is None else UUID(x) for x in schedule]
         disabled = {UUID(x) for x in data["disabled"]}
         if "disabled_before_cut" in data:
             before = {UUID(x) for x in data["disabled_before_cut"]}
