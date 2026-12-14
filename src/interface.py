@@ -601,15 +601,12 @@ class IRuleset(ABC):
 
         Round.create_pairings calls it for each Swiss round after the first,
         before the pods are built, with the previous round's standings.
-        Returned players are disabled like a top-cut cut (same
-        disable_player), so they sit out but stay ranked. The default
-        eliminates no one.
+        Returned players are disabled like a top-cut cut, so they sit out but
+        stay ranked. The default eliminates no one.
 
-        When a ruleset overrides this hook, each pairing of the round first
-        resets its disabled players to the previous round's, so re-pairing
-        after reset_pods drops stale eliminations. As with top cut, a player
-        disabled by hand in this round must be disabled again after a
-        re-pair.
+        Pairing the round again calls the hook again and replaces its earlier
+        eliminations. See "Rulesets" in docs/tournament-log-spec.md for how
+        this treats players disabled or enabled by hand.
         """
         return set()
 

@@ -271,9 +271,10 @@ class PairingBracket(CommonPairing):
     offered to the user (SELECTABLE = False) - so it ships no sidecar. The
     bracket is seeded once, at the cut, and never reseeded: every stage
     recomputes the same seed list from the final Swiss standings, filtered
-    to its active players (a player who dropped or was disabled before the
-    cut does not occupy a bracket slot - see Round.disable_topcut). A drop
-    during the playoffs still changes that list.
+    to the players who made the cut when the first playoff round was paired
+    (a player who dropped or was disabled before that does not occupy a
+    bracket slot - see Round.disable_topcut). A later drop leaves the list
+    as it is.
     """
 
     IS_COMPLETE = True
@@ -292,12 +293,21 @@ class PairingBracket(CommonPairing):
 
         final_swiss = tour.final_swiss_round  # pyright: ignore[reportAttributeAccessIssue]
         assert final_swiss is not None  # a playoff round always follows Swiss
-        # final_swiss.active_players stands for who was active at the cut. It
-        # is not a snapshot: rounds share one _dropped set, so a drop during
-        # the playoffs also shrinks this seed list and moves lower seeds up.
-        eligible_at_cut = final_swiss.active_players  # pyright: ignore[reportAttributeAccessIssue]
-        full_standings = tour.get_standings(final_swiss)  # pyright: ignore[reportAttributeAccessIssue]
-        seeds = [p for p in full_standings if p in eligible_at_cut][:n]
+        # The cut is whoever had a place in the first playoff round, also if
+        # they dropped later, plus whoever it still has to place.
+        first: Any = tour.rounds[final_swiss.seq + 1]  # pyright: ignore[reportAttributeAccessIssue]
+        standings = tour.get_standings(final_swiss)  # pyright: ignore[reportAttributeAccessIssue]
+        out = final_swiss.dropped_players | first.cut_players  # pyright: ignore[reportAttributeAccessIssue]
+        placed = {
+            p
+            for p in standings
+            if first.get_location_type(p) != IPlayer.ELocation.UNASSIGNED
+        }
+        cut = [p for p in standings if p in placed or p not in out]
+        # Whoever dropped without a place there gives way to the next player,
+        # as in Round.disable_topcut.
+        cut.sort(key=lambda p: p not in placed and p in first.dropped_players)
+        seeds = sorted(cut[:n], key=standings.index)
         # A seed slot beyond the actual field (fewer players than top_cut)
         # has no player - treated as already eliminated, same as a dropped
         # seed: its bracket opponent gets a walkover bye below.
