@@ -34,6 +34,7 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Seat fairness: seat-fairness.md
+  - Check a tournament log: verify-log.md
   - Tournament Log Format Spec: tournament-log-spec.md
   - Catan Architecture: catan.md
   - Minimize rematches: minimize-rematches.md

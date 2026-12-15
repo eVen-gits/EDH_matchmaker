@@ -39,7 +39,10 @@ def _scenario(config: dict, n_players: int, n_swiss: int, cut_stages: int = 0) -
     # pairing; random_results simulates results with the global generator.
     random.seed(SEED)
     out: dict = {"rounds": []}
-    with mock.patch("src.core.datetime", _FixedDatetime):
+    # Without the engine commit, which the saved JSON names once it is known.
+    with mock.patch("src.core.datetime", _FixedDatetime), mock.patch(
+        "src.core.ENGINE_COMMIT", None
+    ):
         t = Tournament(TournamentConfiguration(auto_export=False, **config))
         t.add_player([(f"P{i:02d}", UUID(int=i + 1)) for i in range(n_players)])
         for i in range(n_swiss + cut_stages):

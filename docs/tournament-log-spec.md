@@ -129,6 +129,7 @@ file now carries `format_version` `"1.4"`:
 - `rounds[].seed` and `generator.version` (see
   [Reproducibility](#reproducibility)). A file without round seeds still
   loads; its next pairing draws a new seed.
+- `rounds[].engine_commit` (see [Reproducibility](#reproducibility)).
 - `rounds[].seat_rule` (see [Seat rule](#seat-rule)).
 - `rounds[].schedule` (see [`PairingRoundRobin`](#pairingroundrobin)).
 - `rounds[].disabled_before_cut` and `rounds[].cut` (see [Round
@@ -146,8 +147,18 @@ from their pods, results and seeds without pairing them, and pair the next
 round with its seed, and it gets the same pods, seat order and byes as the
 run that wrote the file. Pairing the same round again (for example after
 undoing it) with the same seed and inputs also gives the same result.
-Reproduction needs the same engine version, since a later version may pair
-differently.
+Reproduction needs the same engine code, since a later version may pair
+differently. `generator.version` is too coarse for that: it stays the same
+between releases, and it names the program that wrote the file, not the one that
+paired each round. So each round also records the git commit of the engine that
+last paired it, as a full hash (`rounds[].engine_commit`). EDH_matchmaker writes
+it if it runs from a git checkout without changes in `src/`. Elsewhere, set the
+environment variable `EDH_ENGINE_COMMIT` to the commit before the start. If the
+commit is not known, the field is absent. A program that stores rounds itself
+and rebuilds them to write a log must store this field with each round.
+
+[Check a tournament log](verify-log.md) describes the command that pairs each
+round of a log again and compares the result.
 
 The seed belongs to a round, not to the tournament: there is no top-level
 seed. Each round records the seed it was paired with (`rounds[].seed`). (A
@@ -338,6 +349,7 @@ Each entry in the top-level `rounds` array:
 | `byes` | array of string (UUID) | Players who received a bye this round instead of a pod. |
 | `game_loss` | array of string (UUID) | Players who received a game loss this round. |
 | `seed` | integer | Optional. The seed this round was paired with. Absent before format `1.4`, and for a round not paired yet. See [Reproducibility](#reproducibility). |
+| `engine_commit` | string | Optional. The git commit of the engine that paired this round; absent if not known. See [Reproducibility](#reproducibility). |
 | `seat_rule` | string | Optional, `CommanderRuleset` Swiss rounds only. The seat rule that seated this round: `average_seat` or `seat_counts`. See [Seat rule](#seat-rule). |
 | `schedule` | array of string (UUID) or null | Optional, round 1 of a [`PairingRoundRobin`](#pairingroundrobin) only, absent until it is drawn. The player with each number in the round robin; `null` is the bye. |
 | `pods` | array of object | The pods played this round. See [Pod objects](#pod-objects). |
@@ -1178,8 +1190,9 @@ This format defines no size or depth limit for any field. A reader
 that parses a file from an untrusted source must apply its own limits
 (maximum file size, maximum array length, a sane ceiling on `n_rounds`
 and pod counts) before trusting values taken from the file.
-EDH_matchmaker itself does not enforce such limits today, since it
-only reads files a user selects from local disk.
+EDH_matchmaker itself does not enforce such limits when it opens a file, since it
+only reads files a user selects from local disk. The [log
+check](verify-log.md#limits) does.
 
 ## Reference implementation
 

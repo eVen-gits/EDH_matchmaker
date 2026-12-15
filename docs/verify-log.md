@@ -1,0 +1,89 @@
+# Check a tournament log
+
+This command checks a finished event's log file against the engine. For each
+round it shows whether the tables, the seat order and the byes are what the
+engine produces, so you can see which rounds a person changed by hand.
+
+## Run the check
+
+1. Get the engine with git, and install its runtime requirements:
+
+    ```bash
+    git clone https://github.com/eVen-gits/EDH_matchmaker.git
+    cd EDH_matchmaker
+    pip install -r requirements-core.txt
+    ```
+
+2. Find the commit that paired the event. It is `engine_commit` on each round
+   of the log. Then check out that commit:
+
+    ```bash
+    git checkout <engine_commit>
+    ```
+
+3. Run the check:
+
+    ```bash
+    PYTHONPATH=. python -m src.verify_log event.json
+    ```
+
+The command only reads the file. The output has one line for each round:
+
+```text
+Round 1: matches
+Round 2: differs - the engine does not make table 3 (1 of 12)
+Round 3: matches
+Round 4: cannot check - the log has no seed for this round
+```
+
+The exit code is `0` if every round matches, `1` if a round does not, and `2`
+if the file cannot be read as a tournament log.
+
+## What the answers mean
+
+For each round, the command rebuilds the rounds before it from the log. Then it
+pairs the round again with the round's seed and compares the result with the log.
+[Reproducibility](tournament-log-spec.md#reproducibility) gives the rules.
+
+| Answer | Meaning |
+|---|---|
+| `matches` | The engine produces the same tables, seat order and byes. |
+| `differs` | The engine produces something else from the same log. |
+| `cannot check` | The log does not hold what the check needs. This says nothing about the round. |
+
+A changed round does not stop the check. The next rounds are checked against
+the history as the log has it, with the change.
+
+### When a round differs
+
+The command cannot tell why a round differs. These are the usual causes:
+
+- A person moved players, or gave a bye, by hand. Usually only a few tables
+  differ.
+- A late player was paired into the round after the other tables were made, or
+  the round was repaired after a correction.
+- The result of an earlier round, or a setting of the event, was changed after
+  the round was paired. Usually most tables differ.
+
+Table numbers are not compared, because players can ask for a fixed table and the
+log does not record that.
+
+### When a round cannot be checked
+
+- **No seed.** The file is older than log format `1.4`.
+- **No engine commit, or another one.** Only the commit that paired a round can
+  check it, because a different commit can pair differently. If the log names no
+  commit, the round cannot be checked.
+- **The commit of this engine is not known.** The engine is not a git checkout,
+  or its `src/` directory has local changes.
+- **Other lists of dropped players.** The program that ran the event paired the
+  round with a dropped player listed in other rounds than the log says. The
+  lists are part of the input for the random choices. FairPair events with a
+  drop are an example. Only rounds after the drop are affected.
+- **A table without a result** in the round before, or a round that is not
+  paired.
+
+## Limits
+
+The command refuses a file larger than 20 MB, or with more than 2000 players or
+100 rounds.
