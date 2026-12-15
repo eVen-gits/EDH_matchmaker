@@ -138,7 +138,7 @@ file now carries `format_version` `"1.4"`:
 
 ### Reproducibility
 
-`generator.version`, `config`, `players` (with their `uid`s), the `rounds`
+With the same engine code, `config`, `players` (with their `uid`s), the `rounds`
 played so far (each with its `seed`, and round 1 with its `schedule` if it has
 one) and the next round's seed are enough to
 reproduce the next round's pairing. No other state is needed: a program can
