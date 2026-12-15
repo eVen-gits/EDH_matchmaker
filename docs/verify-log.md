@@ -47,12 +47,21 @@ pairs the round again with the round's seed and compares the result with the log
 
 | Answer | Meaning |
 |---|---|
-| `matches` | The engine produces the same tables, seat order and byes. |
+| `matches` | The engine produces the same tables, seat order and byes. A note can follow, see [below](#when-a-match-has-a-note). |
 | `differs` | The engine produces something else from the same log. |
-| `cannot check` | The log does not hold what the check needs. This says nothing about the round. |
+| `cannot check` | The log does not hold what the check needs, or this engine cannot pair the round again. This says nothing about the round. |
 
 A changed round does not stop the check. The next rounds are checked against
 the history as the log has it, with the change.
+
+### When a match has a note
+
+FairPair pairs a round with a dropped player listed in every earlier round that
+they played. The log lists the player only from the round they left in. These
+lists are part of the input for the random choices. If the log's own lists do
+not give the logged round, the command tries again with the lists that FairPair
+used. If that gives the same tables, seat order and byes, the round matches, and
+a note says so. Only rounds after the drop are affected.
 
 ### When a round differs
 
@@ -70,16 +79,14 @@ log does not record that.
 
 ### When a round cannot be checked
 
-- **No seed.** The file is older than log format `1.4`.
+- **No seed.** A person seated the whole round by hand, or the file is older than
+  log format `1.4`.
 - **No engine commit, or another one.** Only the commit that paired a round can
   check it, because a different commit can pair differently. If the log names no
-  commit, the round cannot be checked.
+  commit, the engine that paired the round did not know its commit, or a person
+  reset the round and seated it by hand.
 - **The commit of this engine is not known.** The engine is not a git checkout,
   or its `src/` directory has local changes.
-- **Other lists of dropped players.** The program that ran the event paired the
-  round with a dropped player listed in other rounds than the log says. The
-  lists are part of the input for the random choices. FairPair events with a
-  drop are an example. Only rounds after the drop are affected.
 - **A table without a result** in the round before, or a round that is not
   paired.
 

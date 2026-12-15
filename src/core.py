@@ -2197,6 +2197,7 @@ class Tournament(ITournament):
         pods = list(live._pods)
         layout = {pod: list(pod._players) for pod in live.pods}
         byes, cut = set(live._byes), live._cut
+        seat_rule, engine_commit = live.seat_rule, live.engine_commit
         live.reset_pods()
         live._cut = None
         try:
@@ -2206,6 +2207,7 @@ class Tournament(ITournament):
             for pod, uids in layout.items():
                 pod._players[:] = uids
             live._byes, live._cut = byes, cut
+            live.seat_rule, live.engine_commit = seat_rule, engine_commit
             live.refresh_player_location_map()
             live._award_walkovers()
             raise

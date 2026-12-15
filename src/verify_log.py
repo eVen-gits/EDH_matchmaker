@@ -38,7 +38,7 @@ class LogError(Exception):
 
 
 class RoundCheck(NamedTuple):
-    """The answer for one round."""
+    """The answer for one round; the reason of a match is a note, or empty."""
 
     seq: int
     status: str
@@ -176,9 +176,9 @@ def _check_round(log: Mapping[str, Any], tour: Tournament, r: Round) -> tuple[st
         if resent != logged:
             results.append(_pair_again(log, tour, r, resent, seen))
             if results[1] == _seating(r):
-                return CANNOT_CHECK, (
-                    "a player dropped before it, and it was paired with the drop listed in "
-                    "other rounds than the log lists it"
+                return MATCHES, (
+                    "reproduced with FairPair's live drop lists, which list a dropped player "
+                    "in every earlier round they played"
                 )
     except Exception as e:  # e.g. a field the engine refuses, or a broken result
         return CANNOT_CHECK, f"the engine cannot pair it again ({type(e).__name__}: {e})"

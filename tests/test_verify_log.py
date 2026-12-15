@@ -15,6 +15,7 @@ from uuid import UUID
 import src
 from src import core, verify_log
 from src.core import Round, Tournament, TournamentAction, TournamentConfiguration
+from src.interface import IGameResult
 from src.verify_log import CANNOT_CHECK, DIFFERS, MATCHES, LogError, verify
 from tests.test_reproducibility import GAMES, SEED, _new, play
 
@@ -208,6 +209,57 @@ class TestVerifyLog(unittest.TestCase):
         t.last_round.reset_pods()
         self.assertIn("not paired", verify(t.serialize())[1].reason)
 
+    def test_round_seated_by_hand_cannot_be_checked(self):
+        t = _new(dict(ruleset="Mtg1v1Ruleset", n_rounds=3), 4)
+        players = list(t.players)
+        t.manual_pod(players[:2])
+        t.manual_pod(players[2:])
+        self.assertIn("no seed", verify(t.serialize())[0].reason)
+        assert t.last_round is not None
+        t.last_round.reset_pods()
+        t.create_pairings(seed=SEED)
+        self.assertEqual(statuses(t.serialize()), [MATCHES])
+        t.last_round.reset_pods()
+        t.manual_pod(players[:2])
+        t.manual_pod(players[2:])
+        check = verify(t.serialize())[0]
+        self.assertEqual(check.status, CANNOT_CHECK)
+        self.assertIn("does not say which engine commit", check.reason)
+
+    def test_undone_correction_leaves_the_live_round_checkable(self):
+        t = _new(dict(
+            ruleset="CatanRuleset", n_rounds=3, top_cut=0,
+            pairing_rounds=[{}, {}, {"ruleset_params": {"eliminate_below_wins": 1}}],
+        ), 12)
+
+        def report(pod: core.Pod, winner: core.Player) -> None:
+            points = tuple((p.uid, 10 if p is winner else 2) for p in pod.players)
+            t.report_match(pod, [IGameResult(frozenset({winner.uid}), points)])
+
+        t.create_pairings(seed=SEED)
+        first = t.tour_round
+        assert first is not None
+        winners = [pod.players[0] for pod in first.pods]
+        others = [p for pod in first.pods for p in pod.players[1:]]
+        for pod, winner in zip(first.pods, winners):
+            report(pod, winner)
+        for i, winner in enumerate(winners):
+            t.manual_pod([winner, *others[3 * i:3 * i + 3]])
+        second = t.tour_round
+        assert second is not None
+        report(second.pods[0], second.pods[0].players[1])
+        report(second.pods[1], winners[1])
+        report(second.pods[2], winners[2])
+        t.create_pairings()
+        before = t.serialize()
+        self.assertEqual(statuses(before)[2], MATCHES)
+        # A fifth player with a win: tables of 3 and 4 cannot seat five.
+        with self.assertRaises(ValueError):
+            report(second.pods[1], second.pods[1].players[1])
+        after = t.serialize()
+        self.assertEqual(after["rounds"][2], before["rounds"][2])
+        self.assertEqual(statuses(after)[2], MATCHES)
+
     def test_fairpair_export_with_a_drop(self):
         """Drop, bye, game loss and top cut, see FairPair above."""
         random.seed(SEED)
@@ -227,10 +279,13 @@ class TestVerifyLog(unittest.TestCase):
         self.assertEqual(log["rounds"][4]["stage"], 4)
         checks = verify(log)
         # The top cut is seated by standings alone, so the drop lists do not matter.
-        self.assertEqual(
-            [c.status for c in checks], [MATCHES, MATCHES, CANNOT_CHECK, CANNOT_CHECK, MATCHES]
-        )
-        self.assertIn("dropped", checks[2].reason)
+        self.assertEqual([c.status for c in checks], [MATCHES] * 5)
+        self.assertEqual(["FairPair" in c.reason for c in checks], [False, False, True, True, False])
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as out:
+            path = Path(d, "log.json")
+            path.write_text(json.dumps(log))
+            self.assertEqual(verify_log.main([str(path)]), 0)
+        self.assertIn("Round 3: matches - reproduced with FairPair's live drop lists", out.getvalue())
         # A seat changed by hand after the drop is still found.
         swap_seats(log, 3)
         check = verify(log)[3]
@@ -243,7 +298,9 @@ class TestVerifyLog(unittest.TestCase):
         event.left[event.players[0]] = 1
         for _ in range(3):
             event.pair()
-        self.assertEqual(statuses(event.export()), [MATCHES, CANNOT_CHECK, CANNOT_CHECK])
+        checks = verify(event.export())
+        self.assertEqual([c.status for c in checks], [MATCHES] * 3)
+        self.assertEqual([bool(c.reason) for c in checks], [False, True, True])
 
     def test_leaves_no_tournament_behind(self):
         log = play("mtg")["saved"]
