@@ -44,5 +44,5 @@
 ## New functionality
 * [ ] Implement top cut functionality
 * [ ] Develop a league mode option
-* [ ] Add git/versioning logic so that .log files containt data about commit (and appropriate commit can be loaded to inspect old data)
+* [x] Add git/versioning logic so that .log files containt data about commit (and appropriate commit can be loaded to inspect old data)
 * [x] Export tournament log in a parsable (json?) format

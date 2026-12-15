@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `python -m src.verify_log event.json` pairs each round of a tournament log
+  again and says whether its tables, seat order and byes match, differ or cannot
+  be checked. Saved logs now name the git commit of the engine that paired each
+  round (`rounds[].engine_commit`); set `EDH_ENGINE_COMMIT` where the engine runs
+  without its git repository. See `docs/verify-log.md`.
 - 1v1 round robin: `PairingRoundRobin` (FIDE Berger table), where every player
   meets every other player once. It needs `n - 1` rounds for an even field and
   `n` for an odd one (`PairingRoundRobin.schedule_rounds(n)`). A dropped

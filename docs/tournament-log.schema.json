@@ -173,6 +173,7 @@
         "byes": { "$ref": "#/$defs/uidArray" },
         "game_loss": { "$ref": "#/$defs/uidArray" },
         "seed": { "type": "integer", "description": "Seed this round was paired with. Absent before format 1.4." },
+        "engine_commit": { "type": "string", "description": "Git commit of the engine that paired this round. Absent if not known." },
         "seat_rule": { "type": "string", "enum": ["average_seat", "seat_counts"], "description": "CommanderRuleset Swiss rounds only: the seat rule that seated this round." },
         "schedule": {
           "type": "array",

@@ -29,7 +29,7 @@ import requests
 from tqdm import tqdm
 from typing_extensions import override
 
-from . import __version__
+from . import ENGINE_COMMIT, __version__
 from .interface import (
     IGameResult,
     IHashable,
@@ -2197,6 +2197,7 @@ class Tournament(ITournament):
         pods = list(live._pods)
         layout = {pod: list(pod._players) for pod in live.pods}
         byes, cut = set(live._byes), live._cut
+        seat_rule, engine_commit = live.seat_rule, live.engine_commit
         live.reset_pods()
         live._cut = None
         try:
@@ -2206,6 +2207,7 @@ class Tournament(ITournament):
             for pod, uids in layout.items():
                 pod._players[:] = uids
             live._byes, live._cut = byes, cut
+            live.seat_rule, live.engine_commit = seat_rule, engine_commit
             live.refresh_player_location_map()
             live._award_walkovers()
             raise
@@ -4011,6 +4013,8 @@ class Round(IRound):
         # The seat rule that seated this round; None if none did, or the
         # ruleset has none (see the seat_rule ruleset param).
         self.seat_rule: str | None = None
+        # The engine commit that paired this round; None if not known.
+        self.engine_commit: str | None = None
         # Round 1 of a fixed schedule: the player with each number in it, None
         # for the bye. Every round is paired from this, not from round 1's pods.
         self.schedule: list[UUID | None] | None = None
@@ -4336,6 +4340,7 @@ class Round(IRound):
         #    return False
         self._byes.clear()
         self.seat_rule = None
+        self.engine_commit = None
         if self.tour.last_round is self:
             self.schedule = None
         for pod in pods:
@@ -4550,6 +4555,7 @@ class Round(IRound):
         finally:
             self._digest = None
 
+        self.engine_commit = ENGINE_COMMIT
         self.sort_pods(seated)
         self._award_walkovers()
 
@@ -4847,6 +4853,7 @@ class Round(IRound):
             k: v
             for k, v in (
                 ("seed", self.seed),
+                ("engine_commit", self.engine_commit),
                 ("seat_rule", self.seat_rule),
                 ("schedule", schedule),
             )
@@ -4884,6 +4891,7 @@ class Round(IRound):
                 seed=data.get("seed"),
             )
         new_round.seat_rule = data.get("seat_rule")
+        new_round.engine_commit = data.get("engine_commit")
         schedule = data.get("schedule")
         new_round.schedule = schedule and [None if x is None else UUID(x) for x in schedule]
         disabled = {UUID(x) for x in data["disabled"]}
