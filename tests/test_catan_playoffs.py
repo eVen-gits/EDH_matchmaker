@@ -61,6 +61,9 @@ class PlayoffPlanTests(unittest.TestCase):
             CatanRuleset.PLAYOFFS,
             {
                 4: ((4, "PairingTopCut"),),
+                7: ((7, "PairingTopCut"), (4, "PairingTopCut")),
+                10: ((10, "PairingTopCut"), (4, "PairingTopCut")),
+                13: ((13, "PairingTopCut"), (4, "PairingTopCut")),
                 16: ((16, "PairingTopCut"), (4, "PairingTopCut")),
             },
         )

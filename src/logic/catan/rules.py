@@ -80,7 +80,11 @@ class CatanRuleset(IRuleset):
 
     Playoffs: top_cut 4 is a final of the top 4; top_cut 16 is serpentine
     semifinals of the top 16 (rule 1.1.10), then a final of the four
-    semifinal winners (rule 1.1.12). Both reuse PairingTopCut by name.
+    semifinal winners (rule 1.1.12). Top cuts 7, 10 and 13 are not in the
+    rules: they copy Commander's - a play-in round where the top 3, 2 or 1
+    seeds have a bye, then a final of the four who advance. All reuse
+    PairingTopCut by name. After a play-in the bye holders rank ahead of the
+    play-in winners, so seed 1 picks its final seat first.
     recommended_structure gives rule 1.1.5's structure for a player count.
     """
 
@@ -98,6 +102,9 @@ class CatanRuleset(IRuleset):
     # snake is rule 1.1.10's semifinal seating, its TOP_4 one final pod.
     PLAYOFFS = {
         4: ((4, "PairingTopCut"),),
+        7: ((7, "PairingTopCut"), (4, "PairingTopCut")),
+        10: ((10, "PairingTopCut"), (4, "PairingTopCut")),
+        13: ((13, "PairingTopCut"), (4, "PairingTopCut")),
         16: ((16, "PairingTopCut"), (4, "PairingTopCut")),
     }
     CONFIG_CLASS = CatanConfiguration
@@ -235,7 +242,9 @@ class CatanRuleset(IRuleset):
         The round's players come first, grouped by finishing place at their
         table (after the semifinals: winners 1-4, 2nds 5-8, 3rds 9-12, 4ths
         13-16; after the final: places 1-4). A finalist with a bye counts as
-        a winner. Within a place, the 1.4.2
+        a winner and ranks ahead of the round's winners, in seed order (the
+        winners' extra game would otherwise lift them above the top seeds).
+        Within a place, the 1.4.2
         tiebreakers (VP, VP%, 2nds, 3rds, lot) over the preliminary and
         playoff games so far decide. Everyone else keeps the previous
         round's order. Until every table of the round has reported, the
@@ -244,10 +253,13 @@ class CatanRuleset(IRuleset):
         base = tour.get_standings(tour.previous_round(tour_round))  # type: ignore[attr-defined]
         if not tour_round.done:  # type: ignore[attr-defined]
             return base
-        place: dict[UUID, int] = {
-            p.uid: 1
+        by_uid = {p.uid: p for p in base}
+        seed = {p.uid: i for i, p in enumerate(base)}
+        bye_uids = {
+            p.uid
             for p in tour_round.byes - tour_round.cut_players  # type: ignore[attr-defined]
         }
+        place: dict[UUID, int] = {u: 1 for u in bye_uids}
         for pod in tour_round.pods:
             if pod.games:
                 game = pod.games[-1]
@@ -257,9 +269,10 @@ class CatanRuleset(IRuleset):
 
         def key(uid: UUID) -> tuple:
             s = stats[uid]
-            return (place[uid], -s.vp, -s.vp_pct, -s.second, -s.third, uid.int)
+            if uid in bye_uids:
+                return (place[uid], 0, seed[uid], 0, 0, 0, 0)
+            return (place[uid], 1, -s.vp, -s.vp_pct, -s.second, -s.third, uid.int)
 
-        by_uid = {p.uid: p for p in base}
         return [by_uid[u] for u in sorted(place, key=key)] + [
             p for p in base if p.uid not in place
         ]
