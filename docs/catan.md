@@ -102,7 +102,9 @@ flowchart TD
 - **Playoff standings** (`playoff_standings`): until every table of the round
   has reported, the previous round's standings stand. Then that round's players
   are grouped by finishing place at their table, with ties broken by the 1.4.2
-  chain over preliminary and playoff games. Everyone else keeps the previous order.
+  chain over preliminary and playoff games, except that a round after another
+  playoff round keeps that round's order and bye holders rank first in seed
+  order. Everyone else keeps the previous order.
 
 ## Data
 

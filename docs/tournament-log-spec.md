@@ -580,7 +580,7 @@ VP at a table share the better place, so a group can be larger and the next
 one smaller. A finalist with a bye counts as a winner and ranks ahead of the round's
 winners, in seed order, so seed 1 picks its final seat first. After a play-in or semifinal round,
 players tied on a final place keep the earlier round's order (the play-in
-winners' extra game would otherwise lift them above the top seeds). Within a place, the rule 1.4.2 tiebreakers (total VP, VP%, 2nds,
+winners' extra game would otherwise lift them above the top seeds). Otherwise, within a place, the rule 1.4.2 tiebreakers (total VP, VP%, 2nds,
 3rds, then the UID order as the lot) over the preliminary and playoff games so
 far decide; a final-table game adds the same to every player tied on it.
 Everyone else keeps the previous round's order, so after the final, places
