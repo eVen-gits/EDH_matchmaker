@@ -80,7 +80,17 @@ class TestCatanOddCuts(unittest.TestCase):
                     "bye holders pick seats first, in seed order",
                 )
                 self.assertEqual(set(pod.players), set(swiss[:n_byes]) | set(winners))
-                _report(t, pod, 0)
+                # A tie on every final place keeps the seeds: the play-in
+                # winners' extra game adds VP but must not outrank a bye holder.
+                vps = [5] * 4
+                vps[1] = 10
+                t.report_match(pod, [IGameResult(
+                    frozenset({pod.players[1].uid}),
+                    tuple((p.uid, v) for p, v in zip(pod.players, vps)),
+                )])
+                order = t.get_standings(final)[:4]
+                seats = list(pod.players)
+                self.assertEqual(order, [seats[1]] + [seats[0]] + seats[2:])
                 self.assertFalse(t.create_pairings())
 
     def test_field_smaller_than_cut_still_pairs(self):

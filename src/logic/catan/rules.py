@@ -3,7 +3,7 @@ import random
 from collections.abc import Iterable, Sequence
 from uuid import UUID
 
-from ...core import Log, TournamentConfiguration
+from ...core import Log, Round, TournamentConfiguration
 from ...interface import IGameResult, IPlayer, IPod, IRound, IRuleset, ITournament
 from .scoring import catan_stats, finishing_places
 
@@ -246,7 +246,8 @@ class CatanRuleset(IRuleset):
         winners' extra game would otherwise lift them above the top seeds).
         Within a place, the 1.4.2
         tiebreakers (VP, VP%, 2nds, 3rds, lot) over the preliminary and
-        playoff games so far decide. Everyone else keeps the previous
+        playoff games so far decide; a round that follows another playoff
+        round keeps that round's order instead. Everyone else keeps the previous
         round's order. Until every table of the round has reported, the
         previous round's standings stand.
         """
@@ -267,10 +268,17 @@ class CatanRuleset(IRuleset):
                 place.update(finishing_places(vp))
         stats = catan_stats(tour, tour.rounds[: tour_round.seq + 1])  # type: ignore[attr-defined]
 
+        # After an earlier playoff round, ties within a place keep that
+        # round's order: a play-in winner's extra game adds VP that would lift
+        # it above the top seeds it ties with.
+        keep_seeds = tour.previous_round(tour_round).stage != Round.Stage.SWISS  # type: ignore[attr-defined]
+
         def key(uid: UUID) -> tuple:
             s = stats[uid]
             if uid in bye_uids:
-                return (place[uid], 0, seed[uid], 0, 0, 0, 0)
+                return (place[uid], 0, seed[uid])
+            if keep_seeds:
+                return (place[uid], 1, seed[uid])
             return (place[uid], 1, -s.vp, -s.vp_pct, -s.second, -s.third, uid.int)
 
         return [by_uid[u] for u in sorted(place, key=key)] + [
