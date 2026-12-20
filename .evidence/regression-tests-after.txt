@@ -1,0 +1,11 @@
+$ PYTHONPATH=. python -m pytest -vv --tb=line --no-header -p no:cacheprovider -k RankedBelowTheCut tests/test_drop_records.py   # with the fix
+============================= test session starts ==============================
+collecting ... collected 71 items / 68 deselected / 3 selected
+
+tests/test_drop_records.py::TestRankedBelowTheCut::test_disabled_before_the_cut 
+tests/test_drop_records.py::TestRankedBelowTheCut::test_disabled_before_the_cut PASSED [ 33%]
+tests/test_drop_records.py::TestRankedBelowTheCut::test_drop_before_the_last_swiss_round 
+tests/test_drop_records.py::TestRankedBelowTheCut::test_drop_before_the_last_swiss_round PASSED [ 66%]
+tests/test_drop_records.py::TestRankedBelowTheCut::test_finalist_who_drops_keeps_a_place PASSED [100%]
+
+============= 3 passed, 68 deselected, 12 subtests passed in 1.15s =============
