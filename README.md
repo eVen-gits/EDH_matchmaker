@@ -100,6 +100,9 @@ games and the top cut yourself; the structure the rules recommend
 | 29-79 | 3 | 16: serpentine semifinals, then a final of the semifinal winners |
 | 80+ | 4, with `eliminate_below_wins: 1` on game 4 | 16, as above |
 
+Top cuts 7, 10 and 13 (a play-in with seeded byes, then a final of 4, as in
+Commander) are also available; the warning below flags them as off this table.
+
 At 80+ players, players without a win after game 3 are eliminated: they sit
 out game 4 and the playoffs but keep their rank. Pairing game 1 with a Catan
 pairing logic logs a warning, once, when the event has fewer than 12 players or

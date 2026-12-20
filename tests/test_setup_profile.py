@@ -45,7 +45,7 @@ class TestShippedProfiles(unittest.TestCase):
         self.assertEqual(catan["confirmations"], "all")
         self.assertEqual(catan["seat_order"], "engine")
         self.assertEqual(catan["valid_from_players"], 12)
-        self.assertEqual(sorted(ruleset.PLAYOFFS), [4, 16])  # rule 1.1.5: no top 40
+        self.assertEqual(sorted(ruleset.PLAYOFFS), [4, 7, 10, 13, 16])  # rule 1.1.5: no top 40
 
     def test_points_match_scoring_defaults(self):
         for name, scoring, bye in (
@@ -69,7 +69,10 @@ class TestCatalogExport(unittest.TestCase):
         )
         self.assertEqual(data["categories"]["mtg"]["Mtg1v1Ruleset"]["cube"], "Cube")
         catan = data["games"]["catan"]["rulesets"]["CatanRuleset"]
-        self.assertEqual(catan["playoffs"], {"4": [4], "16": [16, 4]})
+        self.assertEqual(
+            catan["playoffs"],
+            {"4": [4], "7": [7, 4], "10": [10, 4], "13": [13, 4], "16": [16, 4]},
+        )
         self.assertEqual(catan["setup"]["report"], "scores")
         commander = data["games"]["commander"]["rulesets"]["CommanderRuleset"]
         self.assertEqual(commander["playoffs"]["40"], [40, 16, 4])

@@ -65,6 +65,12 @@ or if there are fewer than 12 players.
 | 29–79 | 3 | — | Semis (top 16) → Final | `n_rounds=3, top_cut=16` |
 | 80+ | 4 | 0-win players out before game 4 | Semis (top 16) → Final | `n_rounds=4, top_cut=16`, round 4 `ruleset_params.eliminate_below_wins=1` |
 
+Top cuts 7, 10 and 13 are also offered, copied from Commander (not in the
+rules, so rule 1.1.5's warning flags them): a play-in round where the top 3, 2
+or 1 seeds have a bye, then a final of the four who advance. After the play-in,
+bye holders rank first in seed order, then the play-in winners, so seed 1 picks
+its final seat first.
+
 ```mermaid
 flowchart TD
   A["Configure: ruleset=CatanRuleset<br/>→ CatanConfiguration, pods (4,3), byes off, ScoringCatan"] --> B["Register players<br/>Tournament.add_player"]
@@ -96,7 +102,9 @@ flowchart TD
 - **Playoff standings** (`playoff_standings`): until every table of the round
   has reported, the previous round's standings stand. Then that round's players
   are grouped by finishing place at their table, with ties broken by the 1.4.2
-  chain over preliminary and playoff games. Everyone else keeps the previous order.
+  chain over preliminary and playoff games, except that a round after another
+  playoff round keeps that round's order and bye holders rank first in seed
+  order. Everyone else keeps the previous order.
 
 ## Data
 

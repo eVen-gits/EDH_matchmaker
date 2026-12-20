@@ -558,20 +558,29 @@ by the Swiss scoring. The round is seated by
 [`PairingCatanSerpentine`](#pairingcatanserpentine) and still counts as a
 preliminary game for wins, VP and VP%.
 
-**Playoffs.** `top_cut` accepts `4` and `16`. Both use the `PairingTopCut`
+**Playoffs.** `top_cut` accepts `4`, `7`, `10`, `13` and `16`. All use the `PairingTopCut`
 logic (the one `CommanderRuleset` uses, named in `PLAYOFFS`). At `TOP_16` it
 seats the semifinals in a snake by rank: Table 1 = ranks 1, 8, 9, 16 ...
 Table 4 = ranks 4, 5, 12, 13 (rule 1.1.10). At `TOP_4` all four players share
 one pod. Seat order in `players` is the standings order, the order players
 pick seats (rule 1.1.12). The winner of each semifinal table advances to the
-final.
+final. Top cuts 7, 10 and 13 are not in the rules; they copy
+`CommanderRuleset`: a play-in round (`TOP_7`, `TOP_10` or `TOP_13`) where the
+top 3, 2 or 1 seeds have a bye, then a final of the four who advance. Tables
+are seeded as in Commander (top 7: 4, 5, 6, 7; top 10: 3, 6, 7, 10 and 4, 5, 8,
+9; top 13: 2, 7, 8, 13 and 3, 6, 9, 12 and 4, 5, 10, 11). A field smaller than
+the cut still pairs, with smaller tables. The rule 1.1.5 warning still reports
+these cuts as off the recommended structure.
 
 **Playoff standings (rule 1.4.4).** After a playoff round, the players seated
 in it come first, grouped by their finishing place at their table: after the
 semifinals, places 1-4 are the winners, 5-8 the 2nds, 9-12 the 3rds and 13-16
 the 4ths; after the final, places 1-4 follow the final table. Players tied on
 VP at a table share the better place, so a group can be larger and the next
-one smaller. A finalist with a bye counts as a winner. Within a place, the rule 1.4.2 tiebreakers (total VP, VP%, 2nds,
+one smaller. A finalist with a bye counts as a winner and ranks ahead of the round's
+winners, in seed order, so seed 1 picks its final seat first. After a play-in or semifinal round,
+players tied on a final place keep the earlier round's order (the play-in
+winners' extra game would otherwise lift them above the top seeds). Otherwise, within a place, the rule 1.4.2 tiebreakers (total VP, VP%, 2nds,
 3rds, then the UID order as the lot) over the preliminary and playoff games so
 far decide; a final-table game adds the same to every player tied on it.
 Everyone else keeps the previous round's order, so after the final, places
@@ -600,10 +609,10 @@ whichever the tournament's ruleset produced.
 | 0 | `NONE` | `SWISS` | No playoff cut / a Swiss round. | every ruleset |
 | 2 | `TOP_2` | `TOP_2` | Top-2 (final) playoff. | `Mtg1v1Ruleset` |
 | 4 | `TOP_4` | `TOP_4` | Top-4 playoff. | `CommanderRuleset`, `Mtg1v1Ruleset`, `CatanRuleset` |
-| 7 | `TOP_7` | `TOP_7` | Top-7 playoff. | `CommanderRuleset` |
+| 7 | `TOP_7` | `TOP_7` | Top-7 playoff. | `CommanderRuleset`, `CatanRuleset` |
 | 8 | `TOP_8` | `TOP_8` | Top-8 playoff. | `Mtg1v1Ruleset` |
-| 10 | `TOP_10` | `TOP_10` | Top-10 playoff. | `CommanderRuleset` |
-| 13 | `TOP_13` | `TOP_13` | Top-13 playoff. | `CommanderRuleset` |
+| 10 | `TOP_10` | `TOP_10` | Top-10 playoff. | `CommanderRuleset`, `CatanRuleset` |
+| 13 | `TOP_13` | `TOP_13` | Top-13 playoff. | `CommanderRuleset`, `CatanRuleset` |
 | 16 | `TOP_16` | `TOP_16` | Top-16 playoff. | `CommanderRuleset`, `Mtg1v1Ruleset`, `CatanRuleset` |
 | 40 | `TOP_40` | `TOP_40` | Top-40 playoff: 8 byes (seeds 1-8) and 8 pods of 4; the 8 byes and 8 pod winners form `TOP_16`. | `CommanderRuleset` |
 
