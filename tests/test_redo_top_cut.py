@@ -3,7 +3,7 @@ starts, until a table of the cut's first round reports.
 
 Intent: "explicitly allow organizer to redo the top cut ... you cannot bring the
 16th player into the top cut" (Catan), and a warning before the redo in Commander
-and 1v1 that it is not in accordance with the official rules.
+and 1v1 that says the redo breaks the official rules and quotes the rule.
 """
 
 import json
@@ -50,10 +50,9 @@ class TestRedoTopCut(unittest.TestCase):
         for ruleset in GAMES:
             with self.subTest(ruleset=ruleset):
                 t, s = paired_cut(ruleset)
-                format_version = t.serialize()["format_version"]
                 t.redo_top_cut(s[4])
                 data = json.loads(json.dumps(t.serialize()))
-                self.assertEqual(data["format_version"], format_version)
+                self.assertEqual(data["format_version"], "1.4")
                 cut_round = data["rounds"][-1]
                 self.assertIn(str(s[4].uid), cut_round["dropped"])
                 self.assertIn(str(s[4].uid), cut_round["disabled_before_cut"])
@@ -66,6 +65,32 @@ class TestRedoTopCut(unittest.TestCase):
                 self.assertEqual(
                     {frozenset(p.name for p in pod.players) for pod in loaded.tour_round.pods},
                     pods,
+                )
+
+    def test_redo_after_reset_pods_and_drop(self):
+        # The organizer's flow: pair the cut, Reset pods, Drop, then redo.
+        for ruleset in GAMES:
+            with self.subTest(ruleset=ruleset):
+                t, s = paired_cut(ruleset)
+                t.reset_pods()
+                t.drop_player(s[4])
+                self.assertFalse(t.tour_round.pods)
+                t.redo_top_cut(s[4])
+                self.assertEqual(t.tour_round.active_players, set(s[:17]) - {s[4]})
+                self.assertTrue(t.tour_round.pods)
+
+    def test_a_player_below_the_cut_who_dropped_is_passed_over(self):
+        for ruleset in GAMES:
+            with self.subTest(ruleset=ruleset):
+                t, s = paired_cut(ruleset)
+                t.drop_player(s[16])
+                self.assertIn(
+                    f"{s[17].display_name} (18th) comes in",
+                    t.top_cut_redo_warning(s[4]),
+                )
+                t.redo_top_cut(s[4])
+                self.assertEqual(
+                    t.tour_round.active_players, (set(s[:16]) - {s[4]}) | {s[17]}
                 )
 
     def test_redo_after_a_plain_drop(self):
@@ -124,6 +149,15 @@ class TestRedoTopCut(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Only the first round"):
                     t.redo_top_cut(t.tour_round.active_players.pop())
 
+    def test_no_stray_log_lines_in_an_event_without_a_top_cut(self):
+        from src.core import Log
+
+        t, s = event("CommanderRuleset", 16, 3, 0)
+        Log.output.clear()
+        with self.assertRaisesRegex(ValueError, "Swiss is over"):
+            t.top_cut_redo_warning(s[0])
+        self.assertEqual([str(e) for e in Log.output], [])
+
     def test_refused_while_the_swiss_is_still_going(self):
         t, s = event("CatanRuleset", 32, 3, 16, fixed_uids=True)
         t.config.n_rounds = 4
@@ -133,7 +167,7 @@ class TestRedoTopCut(unittest.TestCase):
 
 
 class TestRedoWarning(unittest.TestCase):
-    def test_mtg_warns_it_is_not_in_accordance_with_the_official_rules(self):
+    def test_mtg_warns_it_breaks_mtr_2_10_and_quotes_it(self):
         for ruleset in MTG:
             with self.subTest(ruleset=ruleset):
                 t, s = paired_cut(ruleset)

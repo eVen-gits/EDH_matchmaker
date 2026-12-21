@@ -1687,13 +1687,14 @@ class Tournament(ITournament):
 
     def _top_cut_redo_plan(
         self, players: list[Player]
-    ) -> tuple[Round, list[Player], list[Player], list[Player]]:
+    ) -> tuple[Round, list[Player], list[Player], list[Player], set[UUID]]:
         """Checks that the top cut can be redone without players and works out
         who comes in. Changes nothing.
 
         Returns:
             The cut's first round, the players who leave, the players who come
-            in, and the final Swiss standings.
+            in, the final Swiss standings, and the uids to disable before the
+            cut (the leavers and any dropped player passed over).
 
         Raises:
             ValueError: If the cut cannot be redone; the message says why.
@@ -1703,9 +1704,16 @@ class Tournament(ITournament):
         if last is None:
             raise ValueError("There is no top cut to redo.")
         if last.stage == Round.Stage.SWISS:
+            # Checked before asking for the next stage, which logs a warning
+            # when there is none.
+            over = (
+                int(self.config.top_cut) != 0
+                and last.done
+                and len(self.rounds) >= self.config.n_rounds
+            )
             nxt = (
                 self.__compute_stage_and_logic(len(self.rounds), last.stage)
-                if last.done
+                if over
                 else None
             )
             if nxt is None or nxt[0] == Round.Stage.SWISS:
@@ -1740,12 +1748,25 @@ class Tournament(ITournament):
                 if p not in in_cut:
                     raise ValueError(f"{p.display_name} has no place in the top cut.")
             kept = cut_round._disabled_before_cut
-            cut_round._disabled_before_cut = kept | {p.uid for p in leaving}
+            # A dropped player below the cut gets no seat, so is passed over
+            # too: after a cut a dropped player cannot come back in.
+            out = {p.uid for p in leaving}
             try:
-                after = cut_round._finalists(standings)
+                while True:
+                    cut_round._disabled_before_cut = kept | out
+                    after = cut_round._finalists(standings)
+                    passed = {
+                        p.uid
+                        for p in after
+                        if p not in in_cut and p.uid in cut_round._dropped
+                    }
+                    if not passed:
+                        break
+                    out |= passed
             finally:
                 cut_round._disabled_before_cut = kept
-            return cut_round, leaving, [p for p in after if p not in in_cut], standings
+            came_in = [p for p in after if p not in in_cut]
+            return cut_round, leaving, came_in, standings, out
         finally:
             if scratch is not None:
                 self._rounds.remove(scratch.uid)
@@ -1754,14 +1775,14 @@ class Tournament(ITournament):
     def top_cut_redo_warning(self, players: list[Player] | Player) -> str:
         """The tournament integrity warning to show before a top cut redo:
         who leaves, who comes in, and, if the game's official rules forbid
-        it, that this is not in accordance with them. Changes nothing.
+        it, that the redo breaks that rule, quoted. Changes nothing.
 
         Raises:
             ValueError: If the top cut cannot be redone (see redo_top_cut).
         """
         if not isinstance(players, list):
             players = [players]
-        _, left, came_in, standings = self._top_cut_redo_plan(players)
+        _, left, came_in, standings, _ = self._top_cut_redo_plan(players)
         names = lambda xs: ", ".join(  # noqa: E731
             f"{p.display_name} ({self._ordinal(standings.index(p) + 1)})" for p in xs
         )
@@ -1800,7 +1821,7 @@ class Tournament(ITournament):
         """
         if not isinstance(players, list):
             players = [players]
-        cut_round, left, came_in, standings = self._top_cut_redo_plan(players)
+        cut_round, left, came_in, standings, out = self._top_cut_redo_plan(players)
         created = cut_round not in self.rounds
         dropped, disabled = set(cut_round._dropped), set(cut_round._disabled_before_cut)
         if created:
@@ -1809,7 +1830,7 @@ class Tournament(ITournament):
             assert cut_round is not None
         paired = bool(cut_round._pods) or cut_round._cut is not None
         cut_round._dropped |= {p.uid for p in left}
-        cut_round._disabled_before_cut |= {p.uid for p in left}
+        cut_round._disabled_before_cut |= out
         if paired:
             try:
                 self._repair_dependent_round(cut_round)

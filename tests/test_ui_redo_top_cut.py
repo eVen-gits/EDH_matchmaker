@@ -2,7 +2,7 @@
 
 Intent: an organizer can redo the top cut when a player goes home as it starts,
 with a "Tournament integrity warning" first; in Commander and 1v1 it says the
-redo is not in accordance with the official rules.
+redo breaks the official rules and quotes the rule.
 """
 
 import os

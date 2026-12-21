@@ -135,12 +135,19 @@ fewer. The player list shows each player's `VP`, `VP%`, `2nd` and `3rd`
 standings columns. The "Report win" and "Report draw" actions do not apply to
 Catan and are hidden for its tables.
 
-#### A player leaves as the top cut starts
+After the semifinals, places 5-16 follow the semifinal finishing places; after
+the final, places 1-4 follow the final table (rule 1.4.4). The full rules
+behind this are in [`docs/tournament-log-spec.md`](docs/tournament-log-spec.md#catanruleset).
+
+If a player goes home as the top cut starts, see
+[A player leaves as the top cut starts](#a-player-leaves-as-the-top-cut-starts).
+
+### A player leaves as the top cut starts
 
 A plain **Drop** keeps the cut locked: the player keeps their place and the
 opponent at their table advances, as the rules for a drop after a cut say. To
 bring the next-ranked player in instead, right-click the cut player and pick
-**Redo top cut without <name>...**. The confirmation, titled "Tournament
+`Redo top cut without <name>...`. The confirmation, titled "Tournament
 integrity warning", names who leaves and who comes in. The cut is made again
 from the final Swiss standings: the next-ranked player who played the last
 Swiss round comes in, the seeds below move up and the tables are drawn again.
@@ -150,12 +157,9 @@ count, so a Drop can still become a redo); after that the cut stays as it is.
 The log records it as the player dropped and disabled before the cut, and the
 status list shows a warning line. With the engine:
 `tour.redo_top_cut(player)`; `tour.top_cut_redo_warning(player)` gives the
-warning text. In Commander and 1v1 events this is not in accordance with the
-official rules (MTR 2.10), and the warning says so.
-
-After the semifinals, places 5-16 follow the semifinal finishing places; after
-the final, places 1-4 follow the final table (rule 1.4.4). The full rules
-behind this are in [`docs/tournament-log-spec.md`](docs/tournament-log-spec.md#catanruleset).
+warning text. In Commander and 1v1 events the redo breaks the official
+rules (MTR 2.10: no other player is advanced as a replacement), and the
+warning quotes the rule.
 
 ## Contributing
 
