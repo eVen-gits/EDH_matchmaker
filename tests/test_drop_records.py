@@ -3,14 +3,19 @@
 import json
 import random
 import unittest
+from uuid import UUID
 
 from src.core import Tournament, TournamentAction, TournamentConfiguration
 
 TournamentAction.LOGF = False
 
 
-def event(ruleset, n, rounds, cut=0):
-    """An event with its Swiss rounds played, and its players in standings order."""
+def event(ruleset, n, rounds, cut=0, fixed_uids=False):
+    """An event with its Swiss rounds played, and its players in standings order.
+
+    fixed_uids gives the players UUIDs 1 to n: the pairings and the ties they
+    decide then come out the same on every run.
+    """
     random.seed(0)
     t = Tournament(
         TournamentConfiguration(
@@ -21,7 +26,9 @@ def event(ruleset, n, rounds, cut=0):
             auto_export=False,
         )
     )
-    t.add_player([f"N{i}" for i in range(n)])
+    t.add_player(
+        [(f"N{i}", UUID(int=i + 1)) if fixed_uids else f"N{i}" for i in range(n)]
+    )
     for _ in range(rounds):
         t.create_pairings(1)
         t.random_results()
@@ -715,6 +722,92 @@ class TestLockedCut(unittest.TestCase):
                 t.toggle_bye(s[-1])
                 t.create_pairings()
                 self.assertEqual(tables(t), plan)
+
+
+class TestRankedBelowTheCut(unittest.TestCase):
+    """Prize places follow the top cut: after every playoff round, a player
+    with no place in it ranks below everyone who held one, also from a Swiss
+    rank inside the cut. Players with no place keep their Swiss order."""
+
+    # ruleset, players, Swiss rounds, top cut
+    EVENTS = (("Mtg1v1Ruleset", 16, 4, 8), ("CommanderRuleset", 20, 2, 16))
+
+    @staticmethod
+    def old_log(t):
+        data = json.loads(json.dumps(t.serialize()))
+        without_cuts(data)
+        Tournament.CACHE.clear()
+        return Tournament.inflate(data)
+
+    def each_way(self, play):
+        """Runs play(ruleset, n, rounds, cut, saved) for every event, with the
+        standings read live, from a reloaded log and from an older log."""
+        for ruleset, n, rounds, cut in self.EVENTS:
+            for way, saved in (
+                ("live", lambda t: t),
+                ("reloaded", reload),
+                ("old log", self.old_log),
+            ):
+                with self.subTest(ruleset=ruleset, way=way):
+                    play(ruleset, n, rounds, cut, saved)
+
+    def assert_below_the_cut(self, t, leaver, saved):
+        """Plays out the top cut; after each round, the players who held a
+        place in its first round come first and leaver leads the rest."""
+        swiss = [p.name for p in t.get_standings()]
+        t.create_pairings()
+        r = t.tour_round
+        held = names(*(p for pod in r.pods for p in pod.players), *r.byes)
+        self.assertNotIn(leaver.name, held)
+        self.assertLess(swiss.index(leaver.name), len(held), "ranked inside the cut")
+        rest = [leaver.name] + [x for x in swiss if x not in held | {leaver.name}]
+        while True:
+            t.random_results()
+            t = saved(t)
+            order = [p.name for p in t.get_standings()]
+            self.assertEqual(set(order[: len(held)]), held)
+            self.assertEqual(order[len(held) :], rest)
+            if not t.create_pairings():
+                return
+
+    def test_drop_before_the_last_swiss_round(self):
+        def play(ruleset, n, rounds, cut, saved):
+            t, s = event(ruleset, n, rounds - 1, cut, fixed_uids=True)
+            t.config.n_rounds = rounds
+            t.drop_player(s[0])
+            t.create_pairings()
+            t.random_results()
+            self.assert_below_the_cut(t, s[0], saved)
+
+        self.each_way(play)
+
+    def test_disabled_before_the_cut(self):
+        def play(ruleset, n, rounds, cut, saved):
+            t, s = event(ruleset, n, rounds, cut, fixed_uids=True)
+            t.disable_player(s[0])
+            self.assert_below_the_cut(t, s[0], saved)
+
+        self.each_way(play)
+
+    def test_finalist_who_drops_keeps_a_place(self):
+        """The official rules: a finalist who leaves keeps their place and
+        prize, ranked by Swiss rank among the players who did not advance."""
+        t, s = bracket(8)
+        t.create_pairings()
+        t.drop_player(s[1])  # 2v7 goes to 7 as a walkover
+        for pod in t.rounds[-1].pods:
+            if not pod.done:
+                t.report_win(min(pod.players, key=s.index))
+        self.assertEqual(
+            t.get_standings(),
+            [s[0], s[2], s[3], s[6], s[1], s[4], s[5], s[7], *s[8:]],
+        )
+
+        t, s = event("CommanderRuleset", 16, 3, 4)
+        t.drop_player(s[1])  # after the last Swiss round: the seat stays empty
+        t.create_pairings()
+        t.report_win(s[0])
+        self.assertEqual(t.get_standings(), s)
 
 
 class TestDrawnTable(unittest.TestCase):

@@ -2669,24 +2669,28 @@ class Tournament(ITournament):
                 non_advancing = [
                     p for p in swiss_standings if p not in advancing_players
                 ]
+                # Whoever the cut left out holds no place, so ranks below every
+                # player who holds one, also from a Swiss place inside the cut
+                # (a player who dropped before the last Swiss round, or was
+                # disabled before the cut). Later playoff rounds keep this order.
+                # Until a pairing makes the cut, nobody is left out.
+                left_out = (
+                    set() if tour_round._cut is None else tour_round.cut_players
+                )
 
-                # Sort non-advancing players: draws rank above losses, then by original standings
+                # Among each group, draws rank above losses, then Swiss order.
                 standings_index = {
                     player: idx for idx, player in enumerate(swiss_standings)
                 }
                 non_advancing.sort(
                     key=lambda x: (
-                        0
-                        if tour_round and x.result(tour_round) == Player.EResult.DRAW
-                        else 1,  # Draws first (0), losses second (1)
-                        standings_index.get(
-                            x, len(swiss_standings)
-                        ),  # Then by original standings position
+                        x in left_out,
+                        0 if x.result(tour_round) == Player.EResult.DRAW else 1,
+                        standings_index.get(x, len(swiss_standings)),
                     )
                 )
 
                 standings = advancing_players + non_advancing
-                pass
 
             # TODO: Implement playoff standings
             pass

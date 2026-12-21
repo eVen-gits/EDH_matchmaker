@@ -446,7 +446,12 @@ are reset and the round is paired again. A player who dropped and has no seat,
 bye or game loss in the last Swiss round gets no place, and the next player
 takes it. The same applies to a player who was disabled, also if they dropped
 afterwards. After the first playoff round the places belong to the winners and
-bye holders of the previous round; a player who lost never returns.
+bye holders of the previous round; a player who lost never returns. Under
+`CommanderRuleset` and `Mtg1v1Ruleset` (the engine's built-in playoff order),
+every player the top cut left out ranks below every player who holds a place
+in it in the standings after a playoff round, in Swiss order, also if their
+Swiss rank was inside the cut. `CatanRuleset` orders its playoff standings as
+described under [`CatanRuleset`](#catanruleset).
 
 If a playoff table is drawn, the player in seat 1 of that table (the first UID
 in the pod's `players`) takes the place, or wins the event if the table is the
