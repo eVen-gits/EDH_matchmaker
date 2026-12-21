@@ -459,7 +459,9 @@ player must hold a place in the cut; they drop and are disabled before the cut
 (in the round's `dropped` and `disabled_before_cut`; there is no other record,
 and the log format does not change). The cut is then made again from the final
 Swiss standings: the next-ranked player who took part in the last Swiss round
-comes in, the seeds below move up and the tables are drawn again. It is
+comes in, passing over any player below the cut who has already dropped (a
+dropped player cannot come back in; such a player is listed in
+`disabled_before_cut` too), the seeds below move up and the tables are drawn again. It is
 allowed from the end of the Swiss until a table of the first playoff round
 reports; a walkover is not a report, so a plain drop can still become a
 redo. After that, in a later playoff round, or for a player with no place, it

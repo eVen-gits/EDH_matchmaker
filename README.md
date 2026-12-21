@@ -150,7 +150,8 @@ bring the next-ranked player in instead, right-click the cut player and pick
 `Redo top cut without <name>...`. The confirmation, titled "Tournament
 integrity warning", names who leaves and who comes in. The cut is made again
 from the final Swiss standings: the next-ranked player who played the last
-Swiss round comes in, the seeds below move up and the tables are drawn again.
+Swiss round comes in (a player below the cut who has already dropped is passed
+over), the seeds below move up and the tables are drawn again.
 The leaver finishes first below the cut. The redo is open from the end of the
 Swiss until any table of the first playoff round reports (a walkover does not
 count, so a Drop can still become a redo); after that the cut stays as it is.

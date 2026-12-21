@@ -172,7 +172,8 @@ verified against Wizards' software:
   opponent does. We follow the judge note, which keeps the 10.4 tree.
 - Our exception: an organizer can redo the cut before any table of its first
   round reports (`Tournament.redo_top_cut`). The leaver drops, the next-ranked
-  player who took part in the last Swiss round comes in and the bracket is
+  player who took part in the last Swiss round comes in (one below the cut who
+  has already dropped is passed over) and the bracket is
   drawn again. This breaks 2.10, so the engine's
   `top_cut_redo_warning` says so before the redo (the app asks for a
   confirmation titled "Tournament integrity warning").

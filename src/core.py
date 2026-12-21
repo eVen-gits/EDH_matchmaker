@@ -1803,7 +1803,8 @@ class Tournament(ITournament):
         Swiss standings, as an explicit organizer action.
 
         The next-ranked player who played the last Swiss round comes in for
-        each one who leaves, the seeds below move up, and the tables are
+        each one who leaves, passing over a player below the cut who has
+        already dropped (they are disabled before the cut too), the seeds below move up, and the tables are
         drawn again. A leaver finishes below the cut. It is allowed from the
         end of the Swiss until a table of the cut's first round reports (a
         walkover is no report), so a plain drop can still become a redo.
