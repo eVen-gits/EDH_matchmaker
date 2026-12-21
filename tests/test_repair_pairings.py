@@ -203,13 +203,14 @@ class TestPlayoffCorrection(unittest.TestCase):
     def seated(self) -> set[Player]:
         return {p for pod in self.cut.pods for p in pod.players}
 
-    def test_correction_repairs_an_unreported_top_cut(self):
+    def test_correction_is_refused_once_the_top_cut_is_paired(self):
         pod = self.swiss.pods[0]
         loser = pod.players[1]
-        self.assertNotIn(loser, self.seated())
-        self.t.report_match(pod, won(loser, 2))
-        self.assertIn(loser, self.seated())
-        self.assertNotIn(pod.players[0], self.seated())
+        before = set(self.seated())
+        with self.assertRaisesRegex(ValueError, "top cut"):
+            self.t.report_match(pod, won(loser, 2))
+        self.assertEqual(self.seated(), before)
+        self.assertEqual(pod.result, {pod.players[0]})
 
     def test_correction_refused_once_the_top_cut_reported(self):
         cut_pod = self.cut.pods[0]
@@ -218,21 +219,6 @@ class TestPlayoffCorrection(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.t.report_match(pod, won(pod.players[1], 2))
         self.assertEqual(pod.result, {pod.players[0]})
-
-    def test_correction_that_keeps_the_cut_is_allowed_after_it_reported(self):
-        # The 4th seed's 2-0 was really 2-1: a lower game-win % keeps them
-        # 4th among the 1-0 players, so the cut and its seeding stand.
-        fourth = self.t.get_standings(self.swiss)[3]
-        pod = fourth.pod(self.swiss)
-        assert pod is not None
-        loser = next(p for p in pod.players if p is not fourth)
-        layout = [list(p.players) for p in self.cut.pods]
-        cut_pod = self.cut.pods[0]
-        self.t.report_match(cut_pod, won(cut_pod.players[0], 2))
-        self.t.report_match(pod, won(fourth) + won(loser) + won(fourth))
-        self.assertEqual(len(pod._games), 3)
-        self.assertEqual([list(p.players) for p in self.cut.pods], layout)
-        self.assertEqual(cut_pod.result, {cut_pod.players[0]})
 
     def test_reset_that_changes_the_cut_is_refused_once_it_reported(self):
         cut_pod = self.cut.pods[0]

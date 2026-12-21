@@ -141,23 +141,7 @@ class TestRoundRecords(unittest.TestCase):
 class TestDisabledByHand(unittest.TestCase):
     """A choice made between opening a round and its first pairing stands."""
 
-    def correct_last_swiss_round(self, t, keep):
-        """Turns Swiss results over, as reports of the previous round, until
-        one pairs the playoff round again. Keeps the tables of `keep`."""
-        live = t.tour_round
-        pods = list(live._pods)
-        for pod in t.previous_round(live).pods:
-            if keep & set(pod.players):
-                continue
-            (loser,) = set(pod.players) - set(pod.result)
-            t.report_match(
-                pod, t.ruleset.report_from_winners(pod, frozenset({loser.uid}))
-            )
-            if live._pods != pods:
-                return
-        self.fail("no correction changed the field")
-
-    def test_disabled_seed_stays_out_after_a_correction(self):
+    def test_disabled_seed_stays_out_after_the_cut_is_redone(self):
         for reloaded in (False, True):
             with self.subTest(reloaded=reloaded):
                 t, s = bracket(4)
@@ -168,10 +152,12 @@ class TestDisabledByHand(unittest.TestCase):
                 if reloaded:
                     t = reload(t)
                 out = next(p for p in t.players if p.uid == s[1].uid)
-                self.correct_last_swiss_round(t, {out})
+                leaver = next(p for p in t.players if p.uid == s[0].uid)
+                t.redo_top_cut(leaver, confirmed=["top_cut_redo"])
                 self.assertIn(out, t.tour_round.disabled_players)
                 self.assertIsNone(out.pod(t.tour_round))
                 self.assertEqual(len(t.tour_round.active_players), 4)
+                self.assertNotIn(leaver, t.tour_round.active_players)
 
     def test_old_log_with_a_player_disabled_by_hand(self):
         """Older versions saved the choice in the previous round too."""

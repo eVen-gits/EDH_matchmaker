@@ -94,6 +94,13 @@ once any of its tables has reported (a
 not a report). A correction that leaves the field and
 seeding as they were leaves the round alone.
 
+Once a top cut round exists, Swiss results are **locked**: every edit of a
+Swiss round's results (corrections, `report_win`, `report_draw`,
+`toggle_bye`, `random_results`, `delete_pod`, `toggle_game_loss`) raises
+`ValueError` naming the top cut, via `Tournament._check_swiss_unlocked`.
+Deleting the cut round unlocks them again. A leaver of a top cut redo stays
+disabled before the cut either way.
+
 A **top cut redo** is `Tournament.redo_top_cut(players)`, the organizer's
 explicit choice when a player goes home as the cut starts: the leaver drops
 and is disabled before the cut, and the cut is made again from the final
