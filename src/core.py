@@ -1771,8 +1771,8 @@ class Tournament(ITournament):
         rule = self.ruleset.TOP_CUT_REDO_RULE
         if rule:
             text += (
-                f" This is not in accordance with the official rules ({rule}): "
-                "nobody replaces a player who leaves after the cut is made."
+                f" This breaks the official rules, {rule}: "
+                f"\"{self.ruleset.TOP_CUT_REDO_RULE_TEXT}\""
             )
         return text
 

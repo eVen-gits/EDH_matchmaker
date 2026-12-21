@@ -30,6 +30,10 @@ class CommanderRuleset(IRuleset):
     IS_COMPLETE = True
 
     TOP_CUT_REDO_RULE = "MTR 2.10"
+    TOP_CUT_REDO_RULE_TEXT = (
+        "If a player drops from a tournament after a cut has been made, "
+        "no other player is advanced as a replacement."
+    )
 
     DEFAULT_POD_SIZES = (4, 3)
     # Limit configured pairings to multiplayer sizes covered by ScoringDefault.

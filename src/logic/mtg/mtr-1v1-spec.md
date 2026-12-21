@@ -173,7 +173,7 @@ verified against Wizards' software:
 - Our exception: an organizer can redo the cut before any table of its first
   round reports (`Tournament.redo_top_cut`). The leaver drops, the next-ranked
   player who took part in the last Swiss round comes in and the bracket is
-  drawn again. This is not in accordance with 2.10, so the engine's
+  drawn again. This breaks 2.10, so the engine's
   `top_cut_redo_warning` says so before the redo (the app asks for a
   confirmation titled "Tournament integrity warning").
 - Our choice: the cut is made when the last Swiss round ends, so a drop

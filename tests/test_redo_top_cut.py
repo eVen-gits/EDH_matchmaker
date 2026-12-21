@@ -138,8 +138,13 @@ class TestRedoWarning(unittest.TestCase):
             with self.subTest(ruleset=ruleset):
                 t, s = paired_cut(ruleset)
                 text = t.top_cut_redo_warning(s[4])
-                self.assertIn("not in accordance with the official rules", text)
                 self.assertIn("MTR 2.10", text)
+                self.assertIn(
+                    '"If a player drops from a tournament after a cut has been made, '
+                    'no other player is advanced as a replacement."',
+                    text,
+                )
+                self.assertIn("breaks the official rules", text)
                 self.assertIn(f"{s[4].display_name} (5th) leaves", text)
                 self.assertIn(f"{s[16].display_name} (17th) comes in", text)
 

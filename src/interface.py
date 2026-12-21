@@ -509,6 +509,8 @@ class IRuleset(ABC):
     # (e.g. "MTR 2.10"); None where the game's rules are silent. Only the
     # warning before an organizer's redo reads it.
     TOP_CUT_REDO_RULE: str | None = None
+    # The rule's own words, quoted in that warning.
+    TOP_CUT_REDO_RULE_TEXT: str = ""
     # Whether core calls assign_seats after Swiss pairing.
     SEAT_BALANCING: bool = True
     # Whether this ruleset requires an odd player count to get a bye rather

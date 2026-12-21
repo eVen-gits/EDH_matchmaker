@@ -469,8 +469,8 @@ above. The leaver ranks first among the players the cut left out.
 Where the game's official rules forbid bringing a player in
 (`IRuleset.TOP_CUT_REDO_RULE`: `"MTR 2.10"` for `CommanderRuleset` and
 `Mtg1v1Ruleset`), the redo is still an explicit organizer choice, but
-`Tournament.top_cut_redo_warning(players)` says it is not in accordance with
-those rules. The app shows that text in a confirmation titled "Tournament
+`Tournament.top_cut_redo_warning(players)` says it breaks those rules and
+quotes the rule (`TOP_CUT_REDO_RULE_TEXT`). The app shows that text in a confirmation titled "Tournament
 integrity warning" before the redo. The engine logs each redo as a warning.
 
 If a playoff table is drawn, the player in seat 1 of that table (the first UID

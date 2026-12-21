@@ -93,7 +93,7 @@ class RedoTopCutUiTests(unittest.TestCase):
                 self.assertIn(f"{leaver.display_name} (5th) leaves", message)
                 self.assertIn(f"{s[16].display_name} (17th) comes in", message)
                 self.assertEqual(
-                    "not in accordance with the official rules (MTR 2.10)" in message,
+                    "breaks the official rules, MTR 2.10" in message,
                     official,
                 )
                 self.assertIn(s[16], t.tour_round.active_players)
