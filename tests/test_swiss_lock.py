@@ -113,21 +113,26 @@ class TestSwissLock(unittest.TestCase):
                 t.random_results()
                 self.assertTrue(pod.done)
 
-    def test_resetting_the_cut_round_unlocks_the_swiss(self):
+    def test_resetting_the_cut_round_unlocks_the_swiss_and_remakes_the_cut(self):
         for ruleset in GAMES:
             with self.subTest(ruleset=ruleset):
                 t, swiss, cut = paired_cut(ruleset)
                 t.tour_round = cut
                 self.assertTrue(t.reset_pods())
-                pod = swiss.pods[0]
-                report = t.ruleset.random_report(pod)
-                t.report_match(pod, report)
-                self.assertEqual(pod._games, report)
-                t.reset_result(pod)
-                self.assertFalse(pod.done)
+                old_top = set(t.get_standings(swiss)[:16])
+                for pod in swiss.pods:
+                    for _ in range(5):
+                        t.report_match(pod, t.ruleset.random_report(pod))
+                        if set(t.get_standings(swiss)[:16]) != old_top:
+                            break
+                    if set(t.get_standings(swiss)[:16]) != old_top:
+                        break
+                new_top = set(t.get_standings(swiss)[:16])
+                self.assertNotEqual(new_top, old_top)
                 t.tour_round = cut
                 t.create_pairings()
-                self.assertTrue(cut.pods)
+                seated = {p for pod in cut.pods for p in pod.players} | cut.byes
+                self.assertEqual(seated, new_top)
 
     def test_an_older_swiss_round_is_refused_for_its_age_first(self):
         for ruleset in GAMES:
