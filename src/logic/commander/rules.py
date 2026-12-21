@@ -6,6 +6,7 @@ from uuid import UUID
 import numpy as np
 
 from ...core import TournamentConfiguration
+from ..common.integrity import MTR_NO_REPLACEMENT_AFTER_CUT
 from ...interface import IGameResult, IPod, IRuleset, ITournament
 from .minimize_rematches import assign_seats_by_count
 
@@ -28,6 +29,8 @@ class CommanderRuleset(IRuleset):
     """
 
     IS_COMPLETE = True
+
+    INTEGRITY_RULES = {"top_cut_redo": MTR_NO_REPLACEMENT_AFTER_CUT}
 
     DEFAULT_POD_SIZES = (4, 3)
     # Limit configured pairings to multiplayer sizes covered by ScoringDefault.

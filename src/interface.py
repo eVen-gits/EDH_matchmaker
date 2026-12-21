@@ -480,6 +480,61 @@ class IScoringLogic(ABC):
         ...
 
 
+@dataclass(frozen=True)
+class IntegrityRule:
+    """An official rule an organizer's action can break: its id and its words."""
+
+    id: str
+    text: str
+
+
+@dataclass(frozen=True)
+class IntegrityWarning:
+    """What an organizer must confirm before an action that is allowed but
+    questionable. Every interface (desktop app, FairPair) shows the same
+    fields and sends the codes back to confirm; see
+    docs/tournament-log-spec.md, "Integrity warnings".
+
+    Attributes:
+        code: Stable name of the kind of warning, e.g. "top_cut_redo".
+        summary: What will happen, in a sentence.
+        reason: Why it is a warning, quoting the rule when one is broken.
+        rule: The rule it breaks, if any.
+    """
+
+    TITLE = "Tournament integrity warning"
+
+    code: str
+    summary: str
+    reason: str
+    rule: IntegrityRule | None = None
+
+    def text(self) -> str:
+        return f"{self.summary}\n\n{self.reason}"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "code": self.code,
+            "title": self.TITLE,
+            "summary": self.summary,
+            "reason": self.reason,
+            "rule": None
+            if self.rule is None
+            else {"id": self.rule.id, "text": self.rule.text},
+        }
+
+
+class IntegrityWarningUnconfirmed(ValueError):
+    """A guarded action was called without confirming all its warnings. The
+    action changed nothing; `warnings` lists what to show the organizer."""
+
+    def __init__(self, warnings: Sequence[IntegrityWarning]):
+        self.warnings = list(warnings)
+        super().__init__(
+            "Confirm first: " + "; ".join(w.summary for w in self.warnings)
+        )
+
+
 class IRuleset(ABC):
     """Interface for a game's rules: match reports and playoffs.
 
@@ -505,6 +560,9 @@ class IRuleset(ABC):
         "RATING",
         "RECORD",
     )
+    # The official rule each integrity warning code breaks in this game. A
+    # code with no entry still warns, without citing a rule.
+    INTEGRITY_RULES: Mapping[str, IntegrityRule] = {}
     # Whether core calls assign_seats after Swiss pairing.
     SEAT_BALANCING: bool = True
     # Whether this ruleset requires an odd player count to get a bye rather

@@ -33,6 +33,8 @@ from . import ENGINE_COMMIT, __version__
 from .interface import (
     IGameResult,
     IHashable,
+    IntegrityWarning,
+    IntegrityWarningUnconfirmed,
     IPairingLogic,
     IPlayer,
     IPod,
@@ -1679,6 +1681,182 @@ class Tournament(ITournament):
             players = [players]
         for p in players:
             self.tour_round.disable_player(p, set_disabled=set_disabled)
+        return True
+
+    def _ordinal(self, n: int) -> str:
+        suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+        return f"{n}{suffix}"
+
+    def _top_cut_redo_plan(
+        self, players: list[Player]
+    ) -> tuple[Round, list[Player], list[Player], list[Player], set[UUID]]:
+        """Checks that the top cut can be redone without players and works out
+        who comes in. Changes nothing.
+
+        Returns:
+            The cut's first round, the players who leave, the players who come
+            in, the final Swiss standings, and the uids to disable before the
+            cut (the leavers and any dropped player passed over).
+
+        Raises:
+            ValueError: If the cut cannot be redone; the message says why.
+        """
+        last = self.last_round
+        scratch: Round | None = None
+        if last is None:
+            raise ValueError("There is no top cut to redo.")
+        if last.stage == Round.Stage.SWISS:
+            # Checked before asking for the next stage, which logs a warning
+            # when there is none.
+            over = (
+                int(self.config.top_cut) != 0
+                and last.done
+                and len(self.rounds) >= self.config.n_rounds
+            )
+            nxt = (
+                self.__compute_stage_and_logic(len(self.rounds), last.stage)
+                if over
+                else None
+            )
+            if nxt is None or nxt[0] == Round.Stage.SWISS:
+                raise ValueError("The top cut can only be redone once the Swiss is over.")
+            # Not made yet: judge it on a round that is not kept.
+            cut_round = Round(
+                self, len(self.rounds), nxt[0], nxt[1],
+                dropped=last._dropped,
+                disabled=last._disabled_before_cut | (last._cut or set()),
+            )
+            scratch = cut_round
+            self._rounds.append(scratch.uid)
+        else:
+            cut_round = last
+            before = self.previous_round(cut_round)
+            if before is None or before.stage != Round.Stage.SWISS:
+                raise ValueError(
+                    "Only the first round of the top cut can be redone; "
+                    "later rounds stay as they are."
+                )
+            if any(pod.done and not pod.walkover for pod in cut_round.pods):
+                raise ValueError(
+                    "The top cut can no longer be redone: a table has already reported."
+                )
+        try:
+            prev_round = self.previous_round(cut_round)
+            assert prev_round is not None
+            standings = self.get_standings(prev_round)
+            in_cut = cut_round._finalists(standings)
+            leaving = list(dict.fromkeys(players))
+            for p in leaving:
+                if p not in in_cut:
+                    raise ValueError(f"{p.display_name} has no place in the top cut.")
+            kept = cut_round._disabled_before_cut
+            # A dropped player below the cut gets no seat, so is passed over
+            # too: after a cut a dropped player cannot come back in.
+            out = {p.uid for p in leaving}
+            try:
+                while True:
+                    cut_round._disabled_before_cut = kept | out
+                    after = cut_round._finalists(standings)
+                    passed = {
+                        p.uid
+                        for p in after
+                        if p not in in_cut and p.uid in cut_round._dropped
+                    }
+                    if not passed:
+                        break
+                    out |= passed
+            finally:
+                cut_round._disabled_before_cut = kept
+            came_in = [p for p in after if p not in in_cut]
+            return cut_round, leaving, came_in, standings, out
+        finally:
+            if scratch is not None:
+                self._rounds.remove(scratch.uid)
+                self.ROUND_CACHE.pop(scratch.uid, None)
+
+    def _top_cut_redo_warnings(
+        self, plan: tuple[Round, list[Player], list[Player], list[Player], set[UUID]]
+    ) -> list[IntegrityWarning]:
+        _, left, came_in, standings, _ = plan
+        names = lambda xs: ", ".join(  # noqa: E731
+            f"{p.display_name} ({self._ordinal(standings.index(p) + 1)})" for p in xs
+        )
+        summary = f"Top cut redone: {names(left)} leaves, " + (
+            f"{names(came_in)} comes in." if came_in else "nobody comes in."
+        )
+        rule = self.ruleset.INTEGRITY_RULES.get("top_cut_redo")
+        reason = (
+            f'This breaks the official rules, {rule.id}: "{rule.text}"'
+            if rule
+            else "The cut is made again from the final Swiss standings."
+        )
+        return [IntegrityWarning("top_cut_redo", summary, reason, rule)]
+
+    def preview_redo_top_cut(self, players: list[Player] | Player) -> list[IntegrityWarning]:
+        """The integrity warnings to confirm before redo_top_cut, changing
+        nothing.
+
+        Raises:
+            ValueError: If the top cut cannot be redone (see redo_top_cut).
+        """
+        if not isinstance(players, list):
+            players = [players]
+        return self._top_cut_redo_warnings(self._top_cut_redo_plan(players))
+
+    @TournamentAction.action
+    def redo_top_cut(
+        self, players: list[Player] | Player, confirmed: Iterable[str] = ()
+    ) -> bool:
+        """Drops players from the top cut and makes it again from the final
+        Swiss standings, as an explicit organizer action.
+
+        The next-ranked player who played the last Swiss round comes in for
+        each one who leaves, passing over a player below the cut who has
+        already dropped (they are disabled before the cut too), the seeds below move up, and the tables are
+        drawn again. A leaver finishes below the cut. It is allowed from the
+        end of the Swiss until a table of the cut's first round reports (a
+        walkover is no report), so a plain drop can still become a redo.
+        The log records it as the leaver dropped and disabled before the cut.
+
+        Args:
+            players: The players who leave the cut.
+            confirmed: The codes of the integrity warnings the organizer
+                confirmed (see preview_redo_top_cut).
+
+        Returns:
+            True once the cut is made again.
+
+        Raises:
+            IntegrityWarningUnconfirmed: If a warning of preview_redo_top_cut
+                is not in confirmed. Nothing changes then.
+            ValueError: If the cut is already played, is in a later round, or
+                a player has no place in it. Nothing changes then.
+        """
+        if not isinstance(players, list):
+            players = [players]
+        plan = self._top_cut_redo_plan(players)
+        cut_round, left, came_in, standings, out = plan
+        warnings = self._top_cut_redo_warnings(plan)
+        confirmed_codes = set(confirmed)
+        if unconfirmed := [w for w in warnings if w.code not in confirmed_codes]:
+            raise IntegrityWarningUnconfirmed(unconfirmed)
+        created = cut_round not in self.rounds
+        dropped, disabled = set(cut_round._dropped), set(cut_round._disabled_before_cut)
+        if created:
+            self.__initialize_round()
+            cut_round = self.last_round
+            assert cut_round is not None
+        paired = bool(cut_round._pods) or cut_round._cut is not None
+        cut_round._dropped |= {p.uid for p in left}
+        cut_round._disabled_before_cut |= out
+        if paired:
+            try:
+                self._repair_dependent_round(cut_round)
+            except Exception:
+                cut_round._dropped, cut_round._disabled_before_cut = dropped, disabled
+                raise
+        for w in warnings:
+            Log.log(f"{w.TITLE}: {w.summary}", level=Log.Level.WARNING)
         return True
 
     @TournamentAction.action

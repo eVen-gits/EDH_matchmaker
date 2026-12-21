@@ -94,6 +94,18 @@ once any of its tables has reported (a
 not a report). A correction that leaves the field and
 seeding as they were leaves the round alone.
 
+A **top cut redo** is `Tournament.redo_top_cut(players)`, the organizer's
+explicit choice when a player goes home as the cut starts: the leaver drops
+and is disabled before the cut, and the cut is made again from the final
+Swiss standings, so the next-ranked player comes in. It is allowed only until a
+table of the cut's first round reports (a walkover is not a report), and it
+is logged as `dropped` plus `disabled_before_cut`, nothing else. A plain drop
+never brings anyone in. In Commander and 1v1 it breaks MTR 2.10, so its
+**integrity warning** (an `IntegrityWarning`: code, summary, reason, rule; see the
+log spec's "Integrity warnings") quotes the rule. The engine refuses the redo
+until the warning's code is passed in `confirmed`, and the app asks as a
+"Tournament integrity warning".
+
 A **repair** is `Tournament.repair_pairings(players, mode, apply)`: after a
 correction, it moves as few players as possible in an ordinary Swiss last
 round (never a round robin, whose pairings ignore results). Only players at

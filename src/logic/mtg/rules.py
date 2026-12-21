@@ -4,6 +4,7 @@ from collections.abc import Iterable, Mapping
 from uuid import UUID
 
 from ...core import TournamentConfiguration
+from ..common.integrity import MTR_NO_REPLACEMENT_AFTER_CUT
 from ...interface import IGameResult, IPlayer, IPod, IRuleset, ITournament
 
 class Mtg1v1Configuration(TournamentConfiguration):
@@ -25,6 +26,8 @@ class Mtg1v1Ruleset(IRuleset):
     """
 
     IS_COMPLETE = True
+
+    INTEGRITY_RULES = {"top_cut_redo": MTR_NO_REPLACEMENT_AFTER_CUT}
 
     DEFAULT_POD_SIZES = (2,)
     ALLOWED_POD_SIZES = (2,)

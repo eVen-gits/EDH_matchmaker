@@ -453,6 +453,27 @@ in it in the standings after a playoff round, in Swiss order, also if their
 Swiss rank was inside the cut. `CatanRuleset` orders its playoff standings as
 described under [`CatanRuleset`](#catanruleset).
 
+An organizer can redo the top cut with `Tournament.redo_top_cut(players)`
+(the desktop app's "Redo top cut without ..." on a cut player). Each named
+player must hold a place in the cut; they drop and are disabled before the cut
+(in the round's `dropped` and `disabled_before_cut`; there is no other record,
+and the log format does not change). The cut is then made again from the final
+Swiss standings: the next-ranked player who took part in the last Swiss round
+comes in, passing over any player below the cut who has already dropped (a
+dropped player cannot come back in; such a player is listed in
+`disabled_before_cut` too), the seeds below move up and the tables are drawn again. It is
+allowed from the end of the Swiss until a table of the first playoff round
+reports; a walkover is not a report, so a plain drop can still become a
+redo. After that, in a later playoff round, or for a player with no place, it
+raises `ValueError` and changes nothing. A plain drop keeps the lock described
+above. The leaver ranks first among the players the cut left out.
+
+The redo is an [integrity warning](#integrity-warnings) action, code
+`top_cut_redo`: `Tournament.preview_redo_top_cut(players)` returns its warning,
+and `redo_top_cut(players, confirmed=["top_cut_redo"])` refuses with
+`IntegrityWarningUnconfirmed` until it is confirmed. Commander and 1v1 cite
+MTR 2.10 in it (`IRuleset.INTEGRITY_RULES`); Catan cites no rule.
+
 If a playoff table is drawn, the player in seat 1 of that table (the first UID
 in the pod's `players`) takes the place, or wins the event if the table is the
 final. Only a game loss passes the place to the next seat among the drawn
@@ -592,6 +613,30 @@ Everyone else keeps the previous round's order, so after the final, places
 5-16 stay as the semifinals set them. Until every table of the playoff round
 has reported, the previous round's standings stand. A semifinalist who drops
 from a table ranks after the players who played.
+
+## Integrity warnings
+
+An action the engine allows but an official rule may forbid is guarded by an
+integrity warning, so an organizer decides knowingly and no interface can skip
+it. The warning is an `IntegrityWarning` (`src/interface.py`):
+
+| Field | Meaning |
+|---|---|
+| `code` | Stable name of the kind of warning, e.g. `top_cut_redo`. |
+| `summary` | What will happen, in a sentence. |
+| `reason` | Why it is a warning; quotes the rule when one is broken. |
+| `rule` | The `IntegrityRule` (`id`, `text`) it breaks, or none. |
+
+`to_dict()` gives the JSON form (those fields plus `title`, always "Tournament
+integrity warning"), for wrappers such as FairPair. A ruleset names the rule a
+code breaks in `IRuleset.INTEGRITY_RULES`; a code with no entry still warns,
+without a rule. A guarded action has a preview method returning its warnings
+(and raising `ValueError` when the action is refused), and the action takes
+`confirmed`, the codes the organizer confirmed. If a warning's code is missing,
+it raises `IntegrityWarningUnconfirmed` (a `ValueError` with the `warnings`)
+and changes nothing. The engine logs each confirmed warning at warning level.
+Warnings are not saved in the tournament log. The only guarded action so far
+is the top cut redo (see Drops and game losses in playoffs).
 
 ## Enum reference
 
