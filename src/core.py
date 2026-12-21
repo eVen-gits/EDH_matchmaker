@@ -1837,7 +1837,8 @@ class Tournament(ITournament):
         plan = self._top_cut_redo_plan(players)
         cut_round, left, came_in, standings, out = plan
         warnings = self._top_cut_redo_warnings(plan)
-        if unconfirmed := [w for w in warnings if w.code not in set(confirmed)]:
+        confirmed_codes = set(confirmed)
+        if unconfirmed := [w for w in warnings if w.code not in confirmed_codes]:
             raise IntegrityWarningUnconfirmed(unconfirmed)
         created = cut_round not in self.rounds
         dropped, disabled = set(cut_round._dropped), set(cut_round._disabled_before_cut)

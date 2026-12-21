@@ -1,9 +1,10 @@
 """An organizer can redo the top cut without a player who goes home as it
 starts, until a table of the cut's first round reports.
 
-Intent: "explicitly allow organizer to redo the top cut ... you cannot bring the
-16th player into the top cut" (Catan), and a warning before the redo in Commander
-and 1v1 that says the redo breaks the official rules and quotes the rule.
+Intent: the organizer explicitly redoes a frozen top cut so the next-ranked
+player can take the place of one who left (Catan, and the same in Commander and
+1v1), and an integrity warning must be confirmed first; in Commander and 1v1 it
+says the redo breaks the official rules and quotes the rule.
 """
 
 import json
@@ -205,10 +206,23 @@ class TestRedoWarning(unittest.TestCase):
         (warning,) = t.preview_redo_top_cut(s[4])
         self.assertEqual(warning.code, "top_cut_redo")
         self.assertEqual(warning.rule.id, "MTR 2.10")
-        data = warning.to_dict()
-        self.assertEqual(data["title"], "Tournament integrity warning")
-        self.assertEqual(data["rule"]["id"], "MTR 2.10")
-        self.assertEqual(json.loads(json.dumps(data)), data)
+        self.assertEqual(
+            warning.to_dict(),
+            {
+                "code": "top_cut_redo",
+                "title": "Tournament integrity warning",
+                "summary": warning.summary,
+                "reason": warning.reason,
+                "rule": {
+                    "id": "MTR 2.10",
+                    "text": "If a player drops from a tournament after a cut has "
+                    "been made, no other player is advanced as a replacement.",
+                },
+            },
+        )
+        self.assertIn(f"{s[4].display_name} (5th) leaves", warning.summary)
+        self.assertIn('MTR 2.10: "If a player drops', warning.reason)
+        self.assertEqual(json.loads(json.dumps(warning.to_dict())), warning.to_dict())
         catan, players = paired_cut("CatanRuleset")
         self.assertIsNone(catan.preview_redo_top_cut(players[4])[0].to_dict()["rule"])
 

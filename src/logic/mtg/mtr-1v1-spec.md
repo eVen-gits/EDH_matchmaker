@@ -174,8 +174,8 @@ verified against Wizards' software:
   round reports (`Tournament.redo_top_cut`). The leaver drops, the next-ranked
   player who took part in the last Swiss round comes in (one below the cut who
   has already dropped is passed over) and the bracket is
-  drawn again. This breaks 2.10, so the engine's
-  its integrity warning says so and quotes the rule; the engine refuses the
+  drawn again. This breaks 2.10, so its
+  integrity warning says so and quotes the rule; the engine refuses the
   redo until it is confirmed, and the app asks in a confirmation titled
   "Tournament integrity warning".
 - Our choice: the cut is made when the last Swiss round ends, so a drop
