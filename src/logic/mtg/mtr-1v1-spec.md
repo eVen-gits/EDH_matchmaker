@@ -170,6 +170,12 @@ verified against Wizards' software:
   original seeds. The rule text says the highest-ranked remaining player
   gets the bye; the judge note on the same page says the dropped player's
   opponent does. We follow the judge note, which keeps the 10.4 tree.
+- Our exception: an organizer can redo the cut before any table of its first
+  round reports (`Tournament.redo_top_cut`). The leaver drops, the next-ranked
+  player who took part in the last Swiss round comes in and the bracket is
+  drawn again. This is not in accordance with 2.10, so the engine's
+  `top_cut_redo_warning` says so before the redo (the app asks for a
+  confirmation titled "Tournament integrity warning").
 - Our choice: the cut is made when the last Swiss round ends, so a drop
   reported during that round or later is a drop after the cut. A player who
   dropped without taking part in that round (no seat, bye or game loss) left

@@ -1681,6 +1681,151 @@ class Tournament(ITournament):
             self.tour_round.disable_player(p, set_disabled=set_disabled)
         return True
 
+    def _ordinal(self, n: int) -> str:
+        suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+        return f"{n}{suffix}"
+
+    def _top_cut_redo_plan(
+        self, players: list[Player]
+    ) -> tuple[Round, list[Player], list[Player], list[Player]]:
+        """Checks that the top cut can be redone without players and works out
+        who comes in. Changes nothing.
+
+        Returns:
+            The cut's first round, the players who leave, the players who come
+            in, and the final Swiss standings.
+
+        Raises:
+            ValueError: If the cut cannot be redone; the message says why.
+        """
+        last = self.last_round
+        scratch: Round | None = None
+        if last is None:
+            raise ValueError("There is no top cut to redo.")
+        if last.stage == Round.Stage.SWISS:
+            nxt = (
+                self.__compute_stage_and_logic(len(self.rounds), last.stage)
+                if last.done
+                else None
+            )
+            if nxt is None or nxt[0] == Round.Stage.SWISS:
+                raise ValueError("The top cut can only be redone once the Swiss is over.")
+            # Not made yet: judge it on a round that is not kept.
+            cut_round = Round(
+                self, len(self.rounds), nxt[0], nxt[1],
+                dropped=last._dropped,
+                disabled=last._disabled_before_cut | (last._cut or set()),
+            )
+            scratch = cut_round
+            self._rounds.append(scratch.uid)
+        else:
+            cut_round = last
+            before = self.previous_round(cut_round)
+            if before is None or before.stage != Round.Stage.SWISS:
+                raise ValueError(
+                    "Only the first round of the top cut can be redone; "
+                    "later rounds stay as they are."
+                )
+            if any(pod.done and not pod.walkover for pod in cut_round.pods):
+                raise ValueError(
+                    "The top cut can no longer be redone: a table has already reported."
+                )
+        try:
+            prev_round = self.previous_round(cut_round)
+            assert prev_round is not None
+            standings = self.get_standings(prev_round)
+            in_cut = cut_round._finalists(standings)
+            leaving = list(dict.fromkeys(players))
+            for p in leaving:
+                if p not in in_cut:
+                    raise ValueError(f"{p.display_name} has no place in the top cut.")
+            kept = cut_round._disabled_before_cut
+            cut_round._disabled_before_cut = kept | {p.uid for p in leaving}
+            try:
+                after = cut_round._finalists(standings)
+            finally:
+                cut_round._disabled_before_cut = kept
+            return cut_round, leaving, [p for p in after if p not in in_cut], standings
+        finally:
+            if scratch is not None:
+                self._rounds.remove(scratch.uid)
+                self.ROUND_CACHE.pop(scratch.uid, None)
+
+    def top_cut_redo_warning(self, players: list[Player] | Player) -> str:
+        """The tournament integrity warning to show before a top cut redo:
+        who leaves, who comes in, and, if the game's official rules forbid
+        it, that this is not in accordance with them. Changes nothing.
+
+        Raises:
+            ValueError: If the top cut cannot be redone (see redo_top_cut).
+        """
+        if not isinstance(players, list):
+            players = [players]
+        _, left, came_in, standings = self._top_cut_redo_plan(players)
+        names = lambda xs: ", ".join(  # noqa: E731
+            f"{p.display_name} ({self._ordinal(standings.index(p) + 1)})" for p in xs
+        )
+        text = f"Top cut redone: {names(left)} leaves, " + (
+            f"{names(came_in)} comes in." if came_in else "nobody comes in."
+        )
+        rule = self.ruleset.TOP_CUT_REDO_RULE
+        if rule:
+            text += (
+                f" This is not in accordance with the official rules ({rule}): "
+                "nobody replaces a player who leaves after the cut is made."
+            )
+        return text
+
+    @TournamentAction.action
+    def redo_top_cut(self, players: list[Player] | Player) -> bool:
+        """Drops players from the top cut and makes it again from the final
+        Swiss standings, as an explicit organizer action.
+
+        The next-ranked player who played the last Swiss round comes in for
+        each one who leaves, the seeds below move up, and the tables are
+        drawn again. A leaver finishes below the cut. It is allowed from the
+        end of the Swiss until a table of the cut's first round reports (a
+        walkover is no report), so a plain drop can still become a redo.
+        The log records it as the leaver dropped and disabled before the cut.
+
+        Args:
+            players: The players who leave the cut.
+
+        Returns:
+            True once the cut is made again.
+
+        Raises:
+            ValueError: If the cut is already played, is in a later round, or
+                a player has no place in it. Nothing changes then.
+        """
+        if not isinstance(players, list):
+            players = [players]
+        cut_round, left, came_in, standings = self._top_cut_redo_plan(players)
+        created = cut_round not in self.rounds
+        dropped, disabled = set(cut_round._dropped), set(cut_round._disabled_before_cut)
+        if created:
+            self.__initialize_round()
+            cut_round = self.last_round
+            assert cut_round is not None
+        paired = bool(cut_round._pods) or cut_round._cut is not None
+        cut_round._dropped |= {p.uid for p in left}
+        cut_round._disabled_before_cut |= {p.uid for p in left}
+        if paired:
+            try:
+                self._repair_dependent_round(cut_round)
+            except Exception:
+                cut_round._dropped, cut_round._disabled_before_cut = dropped, disabled
+                raise
+        names = lambda xs: ", ".join(  # noqa: E731
+            f"{p.display_name} ({self._ordinal(standings.index(p) + 1)})" for p in xs
+        )
+        Log.log(
+            f"Tournament integrity warning: top cut redone - {names(left)} left"
+            + (f", {names(came_in)} came in." if came_in else "."),
+            level=Log.Level.WARNING,
+        )
+        return True
+
     @TournamentAction.action
     def rename_player(self, player, new_name):
         """Renames a player in the tournament.

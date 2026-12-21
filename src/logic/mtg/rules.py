@@ -26,6 +26,8 @@ class Mtg1v1Ruleset(IRuleset):
 
     IS_COMPLETE = True
 
+    TOP_CUT_REDO_RULE = "MTR 2.10"
+
     DEFAULT_POD_SIZES = (2,)
     ALLOWED_POD_SIZES = (2,)
     DEFAULT_SCORING_LOGIC = "Scoring1v1"

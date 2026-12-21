@@ -453,6 +453,26 @@ in it in the standings after a playoff round, in Swiss order, also if their
 Swiss rank was inside the cut. `CatanRuleset` orders its playoff standings as
 described under [`CatanRuleset`](#catanruleset).
 
+An organizer can redo the top cut with `Tournament.redo_top_cut(players)`
+(the desktop app's "Redo top cut without ..." on a cut player). Each named
+player must hold a place in the cut; they drop and are disabled before the cut
+(in the round's `dropped` and `disabled_before_cut`; there is no other record,
+and the log format does not change). The cut is then made again from the final
+Swiss standings: the next-ranked player who took part in the last Swiss round
+comes in, the seeds below move up and the tables are drawn again. It is
+allowed from the end of the Swiss until a table of the first playoff round
+reports; a walkover is not a report, so a plain drop can still become a
+redo. After that, in a later playoff round, or for a player with no place, it
+raises `ValueError` and changes nothing. A plain drop keeps the lock described
+above. The leaver ranks first among the players the cut left out.
+
+Where the game's official rules forbid bringing a player in
+(`IRuleset.TOP_CUT_REDO_RULE`: `"MTR 2.10"` for `CommanderRuleset` and
+`Mtg1v1Ruleset`), the redo is still an explicit organizer choice, but
+`Tournament.top_cut_redo_warning(players)` says it is not in accordance with
+those rules. The app shows that text in a confirmation titled "Tournament
+integrity warning" before the redo. The engine logs each redo as a warning.
+
 If a playoff table is drawn, the player in seat 1 of that table (the first UID
 in the pod's `players`) takes the place, or wins the event if the table is the
 final. Only a game loss passes the place to the next seat among the drawn

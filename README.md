@@ -35,7 +35,9 @@ multiplayer pods), 1v1 Magic and Catan. A tournament's game is an explicit choic
   Modified Hareruya for Commander; a Magic Tournament Rules-based scoring for
   1v1). Each algorithm declares its own parameters in a sidecar file, and the
   config screen builds their fields automatically.
-- **Tournament Management**: Track standings, drops, and round history.
+- **Tournament Management**: Track standings, drops, and round history. An
+  organizer can redo the top cut when a player leaves as it starts (see
+  [A player leaves as the top cut starts](#a-player-leaves-as-the-top-cut-starts)).
 - **Standings Export**: Export results for external use.
 - **Cross-Platform**: Runs on Linux, Windows, and macOS (Python-based).
 
@@ -132,6 +134,24 @@ least the game's victory points (10 by default), while all other players have
 fewer. The player list shows each player's `VP`, `VP%`, `2nd` and `3rd`
 standings columns. The "Report win" and "Report draw" actions do not apply to
 Catan and are hidden for its tables.
+
+#### A player leaves as the top cut starts
+
+A plain **Drop** keeps the cut locked: the player keeps their place and the
+opponent at their table advances, as the rules for a drop after a cut say. To
+bring the next-ranked player in instead, right-click the cut player and pick
+**Redo top cut without <name>...**. The confirmation, titled "Tournament
+integrity warning", names who leaves and who comes in. The cut is made again
+from the final Swiss standings: the next-ranked player who played the last
+Swiss round comes in, the seeds below move up and the tables are drawn again.
+The leaver finishes first below the cut. The redo is open from the end of the
+Swiss until any table of the first playoff round reports (a walkover does not
+count, so a Drop can still become a redo); after that the cut stays as it is.
+The log records it as the player dropped and disabled before the cut, and the
+status list shows a warning line. With the engine:
+`tour.redo_top_cut(player)`; `tour.top_cut_redo_warning(player)` gives the
+warning text. In Commander and 1v1 events this is not in accordance with the
+official rules (MTR 2.10), and the warning says so.
 
 After the semifinals, places 5-16 follow the semifinal finishing places; after
 the final, places 1-4 follow the final table (rule 1.4.4). The full rules

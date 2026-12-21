@@ -29,6 +29,8 @@ class CommanderRuleset(IRuleset):
 
     IS_COMPLETE = True
 
+    TOP_CUT_REDO_RULE = "MTR 2.10"
+
     DEFAULT_POD_SIZES = (4, 3)
     # Limit configured pairings to multiplayer sizes covered by ScoringDefault.
     ALLOWED_POD_SIZES = (3, 4, 5, 6)
