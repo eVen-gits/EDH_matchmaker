@@ -4,6 +4,7 @@ from collections.abc import Iterable, Mapping
 from uuid import UUID
 
 from ...core import TournamentConfiguration
+from ..common.integrity import MTR_NO_REPLACEMENT_AFTER_CUT
 from ...interface import IGameResult, IPlayer, IPod, IRuleset, ITournament
 
 class Mtg1v1Configuration(TournamentConfiguration):
@@ -26,11 +27,7 @@ class Mtg1v1Ruleset(IRuleset):
 
     IS_COMPLETE = True
 
-    TOP_CUT_REDO_RULE = "MTR 2.10"
-    TOP_CUT_REDO_RULE_TEXT = (
-        "If a player drops from a tournament after a cut has been made, "
-        "no other player is advanced as a replacement."
-    )
+    INTEGRITY_RULES = {"top_cut_redo": MTR_NO_REPLACEMENT_AFTER_CUT}
 
     DEFAULT_POD_SIZES = (2,)
     ALLOWED_POD_SIZES = (2,)

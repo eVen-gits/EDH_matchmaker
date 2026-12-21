@@ -175,8 +175,9 @@ verified against Wizards' software:
   player who took part in the last Swiss round comes in (one below the cut who
   has already dropped is passed over) and the bracket is
   drawn again. This breaks 2.10, so the engine's
-  `top_cut_redo_warning` says so before the redo (the app asks for a
-  confirmation titled "Tournament integrity warning").
+  its integrity warning says so and quotes the rule; the engine refuses the
+  redo until it is confirmed, and the app asks in a confirmation titled
+  "Tournament integrity warning".
 - Our choice: the cut is made when the last Swiss round ends, so a drop
   reported during that round or later is a drop after the cut. A player who
   dropped without taking part in that round (no seat, bye or game loss) left

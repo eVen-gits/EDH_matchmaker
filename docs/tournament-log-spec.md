@@ -468,12 +468,11 @@ redo. After that, in a later playoff round, or for a player with no place, it
 raises `ValueError` and changes nothing. A plain drop keeps the lock described
 above. The leaver ranks first among the players the cut left out.
 
-Where the game's official rules forbid bringing a player in
-(`IRuleset.TOP_CUT_REDO_RULE`: `"MTR 2.10"` for `CommanderRuleset` and
-`Mtg1v1Ruleset`), the redo is still an explicit organizer choice, but
-`Tournament.top_cut_redo_warning(players)` says it breaks those rules and
-quotes the rule (`TOP_CUT_REDO_RULE_TEXT`). The app shows that text in a confirmation titled "Tournament
-integrity warning" before the redo. The engine logs each redo as a warning.
+The redo is an [integrity warning](#integrity-warnings) action, code
+`top_cut_redo`: `Tournament.preview_redo_top_cut(players)` returns its warning,
+and `redo_top_cut(players, confirmed=["top_cut_redo"])` refuses with
+`IntegrityWarningUnconfirmed` until it is confirmed. Commander and 1v1 cite
+MTR 2.10 in it (`IRuleset.INTEGRITY_RULES`); Catan cites no rule.
 
 If a playoff table is drawn, the player in seat 1 of that table (the first UID
 in the pod's `players`) takes the place, or wins the event if the table is the
@@ -614,6 +613,30 @@ Everyone else keeps the previous round's order, so after the final, places
 5-16 stay as the semifinals set them. Until every table of the playoff round
 has reported, the previous round's standings stand. A semifinalist who drops
 from a table ranks after the players who played.
+
+## Integrity warnings
+
+An action the engine allows but an official rule may forbid is guarded by an
+integrity warning, so an organizer decides knowingly and no interface can skip
+it. The warning is an `IntegrityWarning` (`src/interface.py`):
+
+| Field | Meaning |
+|---|---|
+| `code` | Stable name of the kind of warning, e.g. `top_cut_redo`. |
+| `summary` | What will happen, in a sentence. |
+| `reason` | Why it is a warning; quotes the rule when one is broken. |
+| `rule` | The `IntegrityRule` (`id`, `text`) it breaks, or none. |
+
+`to_dict()` gives the JSON form (those fields plus `title`, always "Tournament
+integrity warning"), for wrappers such as FairPair. A ruleset names the rule a
+code breaks in `IRuleset.INTEGRITY_RULES`; a code with no entry still warns,
+without a rule. A guarded action has a preview method returning its warnings
+(and raising `ValueError` when the action is refused), and the action takes
+`confirmed`, the codes the organizer confirmed. If a warning's code is missing,
+it raises `IntegrityWarningUnconfirmed` (a `ValueError` with the `warnings`)
+and changes nothing. The engine logs each confirmed warning at warning level.
+Warnings are not saved in the tournament log. The only guarded action so far
+is the top cut redo (see Drops and game losses in playoffs).
 
 ## Enum reference
 

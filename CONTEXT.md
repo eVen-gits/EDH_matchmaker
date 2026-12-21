@@ -100,8 +100,10 @@ and is disabled before the cut, and the cut is made again from the final
 Swiss standings, so the next-ranked player comes in. It is allowed only until a
 table of the cut's first round reports (a walkover is not a report), and it
 is logged as `dropped` plus `disabled_before_cut`, nothing else. A plain drop
-never brings anyone in. In Commander and 1v1 it breaks MTR 2.10, so
-`top_cut_redo_warning` says so and quotes the rule, and the app confirms it as a
+never brings anyone in. In Commander and 1v1 it breaks MTR 2.10, so its
+**integrity warning** (an `IntegrityWarning`: code, summary, reason, rule; see the
+log spec's "Integrity warnings") quotes the rule. The engine refuses the redo
+until the warning's code is passed in `confirmed`, and the app asks as a
 "Tournament integrity warning".
 
 A **repair** is `Tournament.repair_pairings(players, mode, apply)`: after a

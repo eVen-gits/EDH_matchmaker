@@ -157,8 +157,9 @@ Swiss until any table of the first playoff round reports (a walkover does not
 count, so a Drop can still become a redo); after that the cut stays as it is.
 The log records it as the player dropped and disabled before the cut, and the
 status list shows a warning line. With the engine:
-`tour.redo_top_cut(player)`; `tour.top_cut_redo_warning(player)` gives the
-warning text. In Commander and 1v1 events the redo breaks the official
+`tour.preview_redo_top_cut(player)` returns the integrity warning to show, and
+`tour.redo_top_cut(player, confirmed=["top_cut_redo"])` does the redo (it
+refuses until the warning is confirmed). In Commander and 1v1 events the redo breaks the official
 rules (MTR 2.10: no other player is advanced as a replacement), and the
 warning quotes the rule.
 

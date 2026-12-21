@@ -855,7 +855,7 @@ class MainWindow(QMainWindow):
             players = [i.player for i in self.ui.lv_players.selectedItems()] or [
                 item.player
             ]
-            can_redo = self._top_cut_redo_warning(players) is not None
+            can_redo = self._can_redo_top_cut(players)
             if item.player in self.core.tour_round.dropped_players:
                 # A drop before the cut's first table reports can still become a redo.
                 if not can_redo:
@@ -912,13 +912,20 @@ class MainWindow(QMainWindow):
                 self._add_redo_top_cut_action(pop_menu, players)
         pop_menu.exec(self.ui.lv_players.mapToGlobal(position))
 
-    def _top_cut_redo_warning(self, players: list[Player]) -> str | None:
-        """The warning to confirm before redoing the top cut without players,
-        or None when the redo is not allowed now."""
+    def _can_redo_top_cut(self, players: list[Player]) -> bool:
+        """Whether the top cut can be redone without players now."""
         try:
-            return self.core.top_cut_redo_warning(players)
+            self.core.preview_redo_top_cut(players)
         except ValueError:
-            return None
+            return False
+        return True
+
+    def confirm_integrity(self, warnings: list[IntegrityWarning]) -> bool:
+        """Asks the organizer to confirm integrity warnings: what will
+        happen, why it is a warning, Cancel or OK."""
+        return self.confirm(
+            "\n\n".join(w.text() for w in warnings), IntegrityWarning.TITLE
+        )
 
     def _add_redo_top_cut_action(self, menu: QMenu, players: list[Player]):
         menu.addAction(
@@ -933,9 +940,9 @@ class MainWindow(QMainWindow):
 
     @UILog.with_status
     def lva_redo_top_cut(self, players: list[Player]):
-        text = self.core.top_cut_redo_warning(players)
-        if self.confirm(text, "Tournament integrity warning"):
-            self.core.redo_top_cut(players)
+        warnings = self.core.preview_redo_top_cut(players)
+        if self.confirm_integrity(warnings):
+            self.core.redo_top_cut(players, confirmed=[w.code for w in warnings])
             self.restore_ui()
 
     def lva_remove_player(self):

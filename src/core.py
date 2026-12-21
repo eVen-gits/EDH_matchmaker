@@ -33,6 +33,8 @@ from . import ENGINE_COMMIT, __version__
 from .interface import (
     IGameResult,
     IHashable,
+    IntegrityWarning,
+    IntegrityWarningUnconfirmed,
     IPairingLogic,
     IPlayer,
     IPod,
@@ -1772,33 +1774,39 @@ class Tournament(ITournament):
                 self._rounds.remove(scratch.uid)
                 self.ROUND_CACHE.pop(scratch.uid, None)
 
-    def top_cut_redo_warning(self, players: list[Player] | Player) -> str:
-        """The tournament integrity warning to show before a top cut redo:
-        who leaves, who comes in, and, if the game's official rules forbid
-        it, that the redo breaks that rule, quoted. Changes nothing.
+    def _top_cut_redo_warnings(
+        self, plan: tuple[Round, list[Player], list[Player], list[Player], set[UUID]]
+    ) -> list[IntegrityWarning]:
+        _, left, came_in, standings, _ = plan
+        names = lambda xs: ", ".join(  # noqa: E731
+            f"{p.display_name} ({self._ordinal(standings.index(p) + 1)})" for p in xs
+        )
+        summary = f"Top cut redone: {names(left)} leaves, " + (
+            f"{names(came_in)} comes in." if came_in else "nobody comes in."
+        )
+        rule = self.ruleset.INTEGRITY_RULES.get("top_cut_redo")
+        reason = (
+            f'This breaks the official rules, {rule.id}: "{rule.text}"'
+            if rule
+            else "The cut is made again from the final Swiss standings."
+        )
+        return [IntegrityWarning("top_cut_redo", summary, reason, rule)]
+
+    def preview_redo_top_cut(self, players: list[Player] | Player) -> list[IntegrityWarning]:
+        """The integrity warnings to confirm before redo_top_cut, changing
+        nothing.
 
         Raises:
             ValueError: If the top cut cannot be redone (see redo_top_cut).
         """
         if not isinstance(players, list):
             players = [players]
-        _, left, came_in, standings, _ = self._top_cut_redo_plan(players)
-        names = lambda xs: ", ".join(  # noqa: E731
-            f"{p.display_name} ({self._ordinal(standings.index(p) + 1)})" for p in xs
-        )
-        text = f"Top cut redone: {names(left)} leaves, " + (
-            f"{names(came_in)} comes in." if came_in else "nobody comes in."
-        )
-        rule = self.ruleset.TOP_CUT_REDO_RULE
-        if rule:
-            text += (
-                f" This breaks the official rules, {rule}: "
-                f"\"{self.ruleset.TOP_CUT_REDO_RULE_TEXT}\""
-            )
-        return text
+        return self._top_cut_redo_warnings(self._top_cut_redo_plan(players))
 
     @TournamentAction.action
-    def redo_top_cut(self, players: list[Player] | Player) -> bool:
+    def redo_top_cut(
+        self, players: list[Player] | Player, confirmed: Iterable[str] = ()
+    ) -> bool:
         """Drops players from the top cut and makes it again from the final
         Swiss standings, as an explicit organizer action.
 
@@ -1812,17 +1820,25 @@ class Tournament(ITournament):
 
         Args:
             players: The players who leave the cut.
+            confirmed: The codes of the integrity warnings the organizer
+                confirmed (see preview_redo_top_cut).
 
         Returns:
             True once the cut is made again.
 
         Raises:
+            IntegrityWarningUnconfirmed: If a warning of preview_redo_top_cut
+                is not in confirmed. Nothing changes then.
             ValueError: If the cut is already played, is in a later round, or
                 a player has no place in it. Nothing changes then.
         """
         if not isinstance(players, list):
             players = [players]
-        cut_round, left, came_in, standings, out = self._top_cut_redo_plan(players)
+        plan = self._top_cut_redo_plan(players)
+        cut_round, left, came_in, standings, out = plan
+        warnings = self._top_cut_redo_warnings(plan)
+        if unconfirmed := [w for w in warnings if w.code not in set(confirmed)]:
+            raise IntegrityWarningUnconfirmed(unconfirmed)
         created = cut_round not in self.rounds
         dropped, disabled = set(cut_round._dropped), set(cut_round._disabled_before_cut)
         if created:
@@ -1838,14 +1854,8 @@ class Tournament(ITournament):
             except Exception:
                 cut_round._dropped, cut_round._disabled_before_cut = dropped, disabled
                 raise
-        names = lambda xs: ", ".join(  # noqa: E731
-            f"{p.display_name} ({self._ordinal(standings.index(p) + 1)})" for p in xs
-        )
-        Log.log(
-            f"Tournament integrity warning: top cut redone - {names(left)} left"
-            + (f", {names(came_in)} came in." if came_in else "."),
-            level=Log.Level.WARNING,
-        )
+        for w in warnings:
+            Log.log(f"{w.TITLE}: {w.summary}", level=Log.Level.WARNING)
         return True
 
     @TournamentAction.action
