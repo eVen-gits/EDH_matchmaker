@@ -86,7 +86,7 @@ older).
 Standings are never cached, so it moves them at once. It goes through the
 pod's own round, never `tour_round`: `Round.record_result` also clears the
 winners' bye and game loss in the round it is called on. When the last
-round's field came from the corrected standings (a playoff round, or a
+round's field came from the corrected standings (a later playoff round, or a
 ruleset's `swiss_eliminations`) and the correction changes that field or
 its seeding, the correction pairs that round again in full, and is refused
 once any of its tables has reported (a
@@ -94,12 +94,14 @@ once any of its tables has reported (a
 not a report). A correction that leaves the field and
 seeding as they were leaves the round alone.
 
-Once a top cut round exists, Swiss results are **locked**: every edit of a
-Swiss round's results (corrections, `report_win`, `report_draw`,
-`toggle_bye`, `random_results`, `delete_pod`, `toggle_game_loss`) raises
-`ValueError` naming the top cut, via `Tournament._check_swiss_unlocked`.
-Deleting the cut round unlocks them again. A leaver of a top cut redo stays
-disabled before the cut either way.
+While a top cut stands (its round has tables, or only byes), Swiss results are
+**locked**: every edit of a Swiss round's results (corrections,
+`report_win`, `report_draw`, `toggle_bye`, `random_results`, `delete_pod`,
+`toggle_game_loss`, `move_player_to_pod`, `bench_players`) raises `ValueError`
+naming the top cut, via `Tournament._check_swiss_unlocked`. Resetting the cut
+round's pods or deleting it unlocks them again, and pairing again remakes the
+cut from the current standings. A leaver of a top cut redo stays disabled
+before the cut either way.
 
 A **top cut redo** is `Tournament.redo_top_cut(players)`, the organizer's
 explicit choice when a player goes home as the cut starts: the leaver drops

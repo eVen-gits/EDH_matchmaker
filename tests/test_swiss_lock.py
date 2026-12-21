@@ -81,6 +81,8 @@ class TestSwissLock(unittest.TestCase):
                 self.refused(t, lambda: t.toggle_bye(player))
                 self.refused(t, t.random_results)
                 self.refused(t, lambda: t.delete_pod(pod))
+                self.refused(t, lambda: t.move_player_to_pod(swiss.pods[1], player))
+                self.refused(t, lambda: t.bench_players(player))
                 self.assertIn(pod, swiss.pods)
 
     def test_the_cut_round_itself_stays_editable(self):
@@ -110,6 +112,30 @@ class TestSwissLock(unittest.TestCase):
                 self.assertIn(seated.uid, swiss._game_loss)
                 t.random_results()
                 self.assertTrue(pod.done)
+
+    def test_resetting_the_cut_round_unlocks_the_swiss(self):
+        for ruleset in GAMES:
+            with self.subTest(ruleset=ruleset):
+                t, swiss, cut = paired_cut(ruleset)
+                t.tour_round = cut
+                self.assertTrue(t.reset_pods())
+                pod = swiss.pods[0]
+                report = t.ruleset.random_report(pod)
+                t.report_match(pod, report)
+                self.assertEqual(pod._games, report)
+                t.reset_result(pod)
+                self.assertFalse(pod.done)
+                t.tour_round = cut
+                t.create_pairings()
+                self.assertTrue(cut.pods)
+
+    def test_an_older_swiss_round_is_refused_for_its_age_first(self):
+        for ruleset in GAMES:
+            with self.subTest(ruleset=ruleset):
+                t, _, _ = paired_cut(ruleset)
+                pod = t.rounds[1].pods[0]
+                with self.assertRaisesRegex(ValueError, "last two rounds"):
+                    t.reset_result(pod)
 
     def test_swiss_without_a_top_cut_is_not_locked(self):
         t, _ = event("Mtg1v1Ruleset", 16, 4, 0)
