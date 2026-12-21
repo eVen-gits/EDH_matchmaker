@@ -1,0 +1,4 @@
+SUBFAILED(ruleset='CatanRuleset') tests/test_redo_top_cut.py::TestRedoWarning::test_redo_without_confirming_its_warning_changes_nothing
+SUBFAILED(ruleset='CommanderRuleset') tests/test_redo_top_cut.py::TestRedoWarning::test_redo_without_confirming_its_warning_changes_nothing
+SUBFAILED(ruleset='Mtg1v1Ruleset') tests/test_redo_top_cut.py::TestRedoWarning::test_redo_without_confirming_its_warning_changes_nothing
+3 failed, 19 passed, 29 subtests passed in 20.60s
