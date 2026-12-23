@@ -1,0 +1,114 @@
+{
+  "commit": "e4acf842d8354786218e1f04191f45d09dabb652",
+  "date": "2026-12-23",
+  "settings": {
+    "seed": 1000,
+    "tournaments": 100,
+    "players_per_tournament": [
+      50,
+      60
+    ],
+    "pod_sizes": [
+      4,
+      3
+    ],
+    "draw_rate": 0.3,
+    "scoring": {
+      "win_points": 7,
+      "draw_points": 1,
+      "bye_points": 4
+    },
+    "seat_win_rates": [
+      0.247,
+      0.1928,
+      0.1672,
+      0.1458
+    ]
+  },
+  "rounds": {
+    "3": {
+      "engine": {
+        "players": 5426,
+        "win_chance_spread_pp": 1.168,
+        "never_first_pct": 25.97,
+        "even_seats_pct": 56.25
+      },
+      "random": {
+        "players": 5426,
+        "win_chance_spread_pp": 2.916,
+        "never_first_pct": 40.9,
+        "even_seats_pct": 37.87
+      }
+    },
+    "4": {
+      "engine": {
+        "players": 5426,
+        "win_chance_spread_pp": 0.954,
+        "never_first_pct": 15.59,
+        "even_seats_pct": 26.0
+      },
+      "random": {
+        "players": 5426,
+        "win_chance_spread_pp": 2.521,
+        "never_first_pct": 30.46,
+        "even_seats_pct": 9.29
+      }
+    },
+    "5": {
+      "engine": {
+        "players": 5426,
+        "win_chance_spread_pp": 0.763,
+        "never_first_pct": 9.64,
+        "even_seats_pct": 38.39
+      },
+      "random": {
+        "players": 5426,
+        "win_chance_spread_pp": 2.262,
+        "never_first_pct": 22.47,
+        "even_seats_pct": 23.04
+      }
+    },
+    "6": {
+      "engine": {
+        "players": 5426,
+        "win_chance_spread_pp": 0.648,
+        "never_first_pct": 5.92,
+        "even_seats_pct": 44.73
+      },
+      "random": {
+        "players": 5426,
+        "win_chance_spread_pp": 2.079,
+        "never_first_pct": 17.01,
+        "even_seats_pct": 25.56
+      }
+    },
+    "7": {
+      "engine": {
+        "players": 5426,
+        "win_chance_spread_pp": 0.575,
+        "never_first_pct": 3.65,
+        "even_seats_pct": 30.35
+      },
+      "random": {
+        "players": 5426,
+        "win_chance_spread_pp": 1.938,
+        "never_first_pct": 13.12,
+        "even_seats_pct": 15.06
+      }
+    },
+    "8": {
+      "engine": {
+        "players": 5426,
+        "win_chance_spread_pp": 0.529,
+        "never_first_pct": 2.52,
+        "even_seats_pct": 13.53
+      },
+      "random": {
+        "players": 5426,
+        "win_chance_spread_pp": 1.798,
+        "never_first_pct": 9.58,
+        "even_seats_pct": 3.91
+      }
+    }
+  }
+}
