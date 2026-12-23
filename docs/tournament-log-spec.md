@@ -492,7 +492,7 @@ the game loss that caused it clears it, and so does a game loss for its winner:
 if everyone at the table is out, the table has no result. A winner who only
 drops keeps it. A playoff round whose remaining
 finalists all have byes has no pods. It is finished when the round before it
-is, and a correction to that round can still pair it again.
+is. Once the cut stands, Swiss results are locked, so a correction to the last Swiss round is refused until the cut round's tables are reset or deleted; the round before a later pod-less playoff round can still be corrected and pair it again.
 
 ### `CommanderRuleset`
 

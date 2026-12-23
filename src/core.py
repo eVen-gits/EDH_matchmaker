@@ -2249,8 +2249,12 @@ class Tournament(ITournament):
 
         Args:
             players: The player or list of players who won.
+
+        Raises:
+            ValueError: If the round is a Swiss round and a top cut stands.
         """
         if self.tour_round:
+            self._check_swiss_unlocked(self.tour_round)
             if not isinstance(players, list):
                 players = [players]
             self.tour_round.set_result(players, Player.EResult.WIN)
@@ -2261,8 +2265,12 @@ class Tournament(ITournament):
 
         Args:
             players: The player or list of players who drew.
+
+        Raises:
+            ValueError: If the round is a Swiss round and a top cut stands.
         """
         if self.tour_round:
+            self._check_swiss_unlocked(self.tour_round)
             if not isinstance(players, list):
                 players = [players]
             self.tour_round.set_result(players, Player.EResult.DRAW)
@@ -2273,8 +2281,9 @@ class Tournament(ITournament):
 
         The pod may be in the last round or the round before it: a
         correction to the previous round recomputes the standings at once.
-        If the last round's field was fixed from those standings (a playoff
-        round, or a ruleset's Swiss eliminations) and the correction changes
+        Once a top cut stands, no Swiss round can be corrected.
+        If the last round's field was fixed from those standings (a later
+        playoff round, or a ruleset's Swiss eliminations) and the correction changes
         that field or its seeding, the last round is paired again in full -
         refused once any of its tables has reported. Moving
         players in an ordinary Swiss round is repair_pairings' job.
@@ -2287,8 +2296,9 @@ class Tournament(ITournament):
 
         Raises:
             ValueError: If the report is not valid, the pod is older than
-                the previous round, or the correction would change a last
-                round that already has results.
+                the previous round, a Swiss round's while a top cut stands, or
+                the correction would change a last round that already has
+                results.
         """
         self._correct(pod, lambda: pod.tour_round.record_result(pod, games))
 
@@ -2303,8 +2313,9 @@ class Tournament(ITournament):
             pod: The pod to reset, in the last round or the round before it.
 
         Raises:
-            ValueError: If the pod is older than the previous round, or the
-                reset would change a last round that already has results.
+            ValueError: If the pod is older than the previous round, a Swiss
+                round's while a top cut stands, or the reset would change a
+                last round that already has results.
         """
         self._correct(pod, pod.reset_result)
 
@@ -2331,12 +2342,33 @@ class Tournament(ITournament):
                 raise
 
     def _check_correctable(self, pod: Pod) -> None:
-        """Raises ValueError unless pod is in the last round or the one before."""
+        """Raises ValueError unless pod's result may still be changed: only the
+        last two rounds' can be, and a Swiss round's not while a top cut stands."""
         last = self.last_round
         if last is not None and pod.tour_round.seq < last.seq - 1:
             raise ValueError(
                 f"Only the last two rounds' results can be changed; {pod.name} "
                 f"is in round {pod.tour_round.seq + 1} of {last.seq + 1}."
+            )
+        self._check_swiss_unlocked(pod.tour_round)
+
+    def _check_swiss_unlocked(self, tour_round: Round | None) -> None:
+        """Raises ValueError if tour_round is a Swiss round and a top cut
+        stands (Round._cut_stands: its round has tables, or only byes).
+
+        The cut's field and seeds come from the final Swiss standings, so a
+        later change to those would break the official rule that the top cut,
+        once made, stands (see redo_top_cut for the one sanctioned change).
+        Resetting the cut round's pods or deleting it lifts the lock; pairing
+        again remakes the cut from the current standings.
+        """
+        if tour_round is None or tour_round.stage != Round.Stage.SWISS:
+            return
+        if any(r._cut_stands for r in self.rounds):
+            raise ValueError(
+                f"The top cut has been made, so round {tour_round.seq + 1}'s "
+                "Swiss results are locked. Reset or delete the top cut round's "
+                "tables to change them."
             )
 
     def _dependent_field(self, live: Round | None) -> object:
@@ -2586,7 +2618,12 @@ class Tournament(ITournament):
 
     @TournamentAction.action
     def random_results(self):
-        """Generates random results for all incomplete pods in the current round."""
+        """Generates random results for all incomplete pods in the current round.
+
+        Raises:
+            ValueError: If the round is a Swiss round and a top cut stands.
+        """
+        self._check_swiss_unlocked(self.tour_round)
         if not self.tour_round:
             # Log.log(
             #    'A tour_round is not in progress.\nCreate pods first!',
@@ -2607,7 +2644,11 @@ class Tournament(ITournament):
             pod: The target pod.
             players: The player or list of players to move.
             manual: If True, allows adding players even if the pod is full.
+
+        Raises:
+            ValueError: If the round is a Swiss round and a top cut stands.
         """
+        self._check_swiss_unlocked(self.tour_round)
         if not isinstance(players, list):
             players = [players]
         for player in players:
@@ -2630,8 +2671,12 @@ class Tournament(ITournament):
 
         Args:
             players: The player or iterable of players to bench.
+
+        Raises:
+            ValueError: If the round is a Swiss round and a top cut stands.
         """
         assert self.tour_round is not None
+        self._check_swiss_unlocked(self.tour_round)
         if not isinstance(players, Iterable):
             players = [players]
         for player in players:
@@ -2650,8 +2695,9 @@ class Tournament(ITournament):
             players: The player or iterable of players to toggle game loss for.
 
         Raises:
-            ValueError: If a player's table is older than the previous round, or
-                the change would alter a last round that already has results.
+            ValueError: If a player's table is older than the previous round, the
+                round is a Swiss round and a top cut stands, or the change
+                would alter a last round that already has results.
         """
         if not isinstance(players, Iterable):
             players = [players]
@@ -2671,6 +2717,7 @@ class Tournament(ITournament):
         for player in players:
             pod = player.pod(tour_round)
             if pod is None:
+                self._check_swiss_unlocked(tour_round)
                 toggle(player, pod)
             else:
                 self._correct(pod, functools.partial(toggle, player, pod))
@@ -2684,7 +2731,11 @@ class Tournament(ITournament):
 
         Args:
             players: The player or iterable of players to toggle bye for.
+
+        Raises:
+            ValueError: If the round is a Swiss round and a top cut stands.
         """
+        self._check_swiss_unlocked(self.tour_round)
         if not isinstance(players, Iterable):
             players = [players]
         for player in players:
@@ -2701,8 +2752,12 @@ class Tournament(ITournament):
 
         Args:
             pod: The pod to delete.
+
+        Raises:
+            ValueError: If the round is a Swiss round and a top cut stands.
         """
         if self.tour_round:
+            self._check_swiss_unlocked(self.tour_round)
             self.tour_round.remove_pod(pod)
 
     def remove_player_from_pod(self, player: Player):
