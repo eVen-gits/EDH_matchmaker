@@ -1,8 +1,9 @@
 """Measures how fair the engine's seating is, and writes the docs page for it.
 
-Simulated Commander tournaments are paired by the engine. The same pods are
-also seated at random, as the baseline. Every seed is fixed, so one engine
-commit always gives the same numbers.
+Simulated Commander tournaments are paired by the engine, once for every
+setup in SETUPS, on the same seeds. The default setup's pods are also seated
+at random, as the baseline. Rematches are counted too. Every seed is fixed,
+so one engine commit always gives the same numbers.
 
     PYTHONPATH=. python experiments/seat_fairness.py
 """
@@ -14,9 +15,10 @@ import os
 import random
 import statistics
 import subprocess
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Sequence
+from typing import Mapping, Sequence
 from uuid import UUID
 
 from src.core import Tournament, TournamentAction, TournamentConfiguration
@@ -67,62 +69,111 @@ def metrics(histories: Sequence[History], win_rates: Sequence[float]) -> dict:
     }
 
 
+def rematch_pct(meetings: Sequence[Mapping[object, int]]) -> float:
+    """Share of players (%) who met some opponent in two or more rounds.
+
+    Args:
+        meetings: One mapping per player, opponent to number of shared tables.
+    """
+    return round(100 * sum(any(c > 1 for c in m.values()) for m in meetings) / len(meetings), 2)
+
+
+# Tournament settings per setup. Every setup replays the same seeds.
+# "default" is random, snake, then default pairing, with the average_seat
+# seat rule. "seat_counts" changes only the seat rule. "minimize_rematches"
+# changes only the Swiss pairing, and is read for its rematches.
+MINIMIZE_REMATCHES = {"logic": "PairingMinimizeRematches", "params": {"mode": "swiss"}}
+SETUPS: dict[str, dict] = {
+    "default": {},
+    "seat_counts": {"seat_rule": "seat_counts"},
+    "minimize_rematches": {
+        "pairing_rounds": [MINIMIZE_REMATCHES] * max(ROUNDS),
+    },
+}
+
+
 def simulate(tournaments: int, rounds: range, seed: int) -> dict:
-    """Plays the tournaments and measures them after each round count.
+    """Plays the tournaments once per setup and measures them after each round count.
 
     One tournament of max(rounds) rounds is measured after every count in
-    `rounds`: the engine's Swiss pairing does not depend on how many rounds
-    are still to come, so this equals separate runs at a fraction of the cost.
+    `rounds`: the Swiss pairing does not depend on how many rounds are still
+    to come, so this equals separate runs at a fraction of the cost. The one
+    exception is minimize rematches, which snakes round 2 only when 3 or more
+    rounds are planned; that holds for every measured count (3 to 8).
+
+    Every setup uses the same per-tournament seeds. Random seating reseats the
+    default setup's tables, and is stored under "random".
     """
     TournamentAction.LOGF = False
-    histories = {r: {"engine": [], "random": []} for r in rounds}
+    modes = ("engine", "random")
+    histories = {
+        name: {r: {m: [] for m in modes} for r in rounds} for name in SETUPS
+    }
+    rematched = {name: {r: [] for r in rounds} for name in SETUPS}
     win_rates: list[float] = []
-    for i in range(tournaments):
-        rng = random.Random(f"{seed}:{i}")
-        reseat = random.Random(f"{seed}:{i}:reseat")
-        t = Tournament(
-            TournamentConfiguration(
-                pod_sizes=[4, 3],
-                allow_bye=False,
-                n_rounds=max(rounds),
-                auto_export=False,
-                scoring_params=dict(SCORING),
+    for name, extra in SETUPS.items():
+        for i in range(tournaments):
+            rng = random.Random(f"{seed}:{i}")
+            reseat = random.Random(f"{seed}:{i}:reseat")
+            t = Tournament(
+                TournamentConfiguration(
+                    pod_sizes=[4, 3],
+                    allow_bye=False,
+                    n_rounds=max(rounds),
+                    auto_export=False,
+                    scoring_params=dict(SCORING),
+                    **extra,
+                )
             )
-        )
-        win_rates = list(t.config.global_wr_seats)  # type: ignore[attr-defined]
-        # Player uids are pairing inputs, so they are fixed too.
-        players = t.add_player(
-            [
-                (f"P{j}", UUID(int=(i << 32) + j + 1))
-                for j in range(rng.randint(*PLAYERS))
-            ]
-        )
-        seats = {m: {p.uid: [] for p in players} for m in ("engine", "random")}
-        round_seed = rng.getrandbits(32)
-        for r in range(1, max(rounds) + 1):
-            if not t.create_pairings(seed=round_seed if r == 1 else None):
-                raise RuntimeError(f"pairing failed: tournament {i}, round {r}")
-            tour_round = t.tour_round
-            assert tour_round is not None
-            if sum(len(p.players) for p in tour_round.pods) != len(players):
-                raise RuntimeError(f"players unseated: tournament {i}, round {r}")
-            for pod in tour_round.pods:
-                engine = [p.uid for p in pod.players]
-                for mode, order in (
-                    ("engine", engine),
-                    ("random", reseat.sample(engine, len(engine))),
-                ):
-                    for seat, uid in enumerate(order):
-                        seats[mode][uid].append((seat, len(order)))
-                if rng.random() < DRAW_RATE:
-                    winners = frozenset(engine)
-                else:
-                    winners = frozenset({rng.choice(engine)})
-                tour_round.record_result(pod, [IGameResult(winners)])
-            if r in rounds:
-                for mode, by_uid in seats.items():
-                    histories[r][mode] += [list(h) for h in by_uid.values()]
-        Tournament.CACHE.pop(t.uid, None)
+            win_rates = list(t.config.global_wr_seats)  # type: ignore[attr-defined]
+            # Player uids are pairing inputs, so they are fixed too.
+            players = t.add_player(
+                [
+                    (f"P{j}", UUID(int=(i << 32) + j + 1))
+                    for j in range(rng.randint(*PLAYERS))
+                ]
+            )
+            seats = {m: {p.uid: [] for p in players} for m in modes}
+            met = {p.uid: Counter() for p in players}
+            round_seed = rng.getrandbits(32)
+            for r in range(1, max(rounds) + 1):
+                if not t.create_pairings(seed=round_seed if r == 1 else None):
+                    raise RuntimeError(
+                        f"pairing failed: {name}, tournament {i}, round {r}"
+                    )
+                tour_round = t.tour_round
+                assert tour_round is not None
+                if sum(len(p.players) for p in tour_round.pods) != len(players):
+                    raise RuntimeError(
+                        f"players unseated: {name}, tournament {i}, round {r}"
+                    )
+                for pod in tour_round.pods:
+                    engine = [p.uid for p in pod.players]
+                    for mode, order in (
+                        ("engine", engine),
+                        ("random", reseat.sample(engine, len(engine))),
+                    ):
+                        for seat, uid in enumerate(order):
+                            seats[mode][uid].append((seat, len(order)))
+                    for a in engine:
+                        met[a].update(b for b in engine if b != a)
+                    if rng.random() < DRAW_RATE:
+                        winners = frozenset(engine)
+                    else:
+                        winners = frozenset({rng.choice(engine)})
+                    tour_round.record_result(pod, [IGameResult(winners)])
+                if r in rounds:
+                    for mode, by_uid in seats.items():
+                        histories[name][r][mode] += [list(h) for h in by_uid.values()]
+                    rematched[name][r] += [dict(m) for m in met.values()]
+            Tournament.CACHE.pop(t.uid, None)
+
+    def measured(name: str, r: int, mode: str = "engine") -> dict:
+        out = metrics(histories[name][r][mode], win_rates)
+        if mode == "engine":
+            out["rematch_players_pct"] = rematch_pct(rematched[name][r])
+        return out
+
     return {
         "settings": {
             "seed": seed,
@@ -132,10 +183,14 @@ def simulate(tournaments: int, rounds: range, seed: int) -> dict:
             "draw_rate": DRAW_RATE,
             "scoring": SCORING,
             "seat_win_rates": win_rates,
+            "setups": SETUPS,
         },
         "rounds": {
-            str(r): {m: metrics(h, win_rates) for m, h in modes.items()}
-            for r, modes in histories.items()
+            str(r): {
+                **{name: measured(name, r) for name in SETUPS},
+                "random": measured("default", r, "random"),
+            }
+            for r in rounds
         },
     }
 
@@ -148,7 +203,12 @@ def render(data: dict) -> str:
         "# Seat fairness",
         "",
         "How fairly the engine hands out seats in Commander, measured on the "
-        "current code. The same tables are also seated at random, for comparison.",
+        "current code. The Engine column is the default setup: random, snake, "
+        "then default pairing, with the average_seat seat rule. The Seat counts "
+        "column is the same setup with the "
+        "[seat_counts](minimize-rematches.md#seat-rule-seat_counts) seat rule. The "
+        "same tables of the default setup are also seated at random, for "
+        "comparison.",
         "",
         f"- Engine commit: [`{data['commit'][:10]}`]"
         f"(https://github.com/eVen-gits/EDH_matchmaker/commit/{data['commit']})",
@@ -191,13 +251,31 @@ def render(data: dict) -> str:
             "",
             note,
             "",
-            "| Rounds | Engine | Random seating |",
-            "|---|---|---|",
+            "| Rounds | Engine (default setup) | Seat counts | Random seating |",
+            "|---|---|---|---|",
         ]
         lines += [
-            f"| {r} | {m['engine'][key]:.2f}{unit} | {m['random'][key]:.2f}{unit} |"
+            f"| {r} | {m['default'][key]:.2f}{unit} "
+            f"| {m['seat_counts'][key]:.2f}{unit} | {m['random'][key]:.2f}{unit} |"
             for r, m in data["rounds"].items()
         ]
+    lines += [
+        "",
+        "## Rematches",
+        "",
+        "Share of players who met an opponent in two or more rounds. Lower is "
+        "better. [Minimize rematches](minimize-rematches.md) uses the pairing "
+        "logic of that name in mode swiss for every round, with the default "
+        "seat rule. It reduces rematches without promising none.",
+        "",
+        "| Rounds | Default pairing | Minimize rematches |",
+        "|---|---|---|",
+    ]
+    lines += [
+        f"| {r} | {m['default']['rematch_players_pct']:.2f} % "
+        f"| {m['minimize_rematches']['rematch_players_pct']:.2f} % |"
+        for r, m in data["rounds"].items()
+    ]
     return "\n".join(lines) + "\n"
 
 
