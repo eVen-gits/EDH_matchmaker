@@ -34,6 +34,37 @@ class TestSimulation(unittest.TestCase):
         self.assertEqual(list(a["rounds"]), ["3", "4"])
         page = render({"commit": "0" * 40, "date": "2026-01-01", **a})
         self.assertIn("## Win-chance spread", page)
+        self.assertIn("## Rematches", page)
+
+    def test_each_setup_has_its_own_key_and_settings(self):
+        # Source: the seat fairness column spec - one key per setup in
+        # rounds[r], its config under settings, random from the default setup.
+        result = simulate(2, range(3, 5), 7)
+        self.assertEqual(
+            list(result["settings"]["setups"]),
+            ["default", "seat_counts", "minimize_rematches"],
+        )
+        self.assertEqual(
+            result["settings"]["setups"]["seat_counts"], {"seat_rule": "seat_counts"}
+        )
+        for r in ("3", "4"):
+            self.assertEqual(
+                set(result["rounds"][r]),
+                {"default", "seat_counts", "minimize_rematches", "random"},
+            )
+            self.assertNotIn("rematch_players_pct", result["rounds"][r]["random"])
+            for setup in ("default", "seat_counts", "minimize_rematches"):
+                self.assertEqual(
+                    result["rounds"][r][setup]["players"],
+                    result["rounds"][r]["random"]["players"],
+                )
+
+    def test_minimize_rematches_avoids_rematches(self):
+        # Source: pairing docs - minimize rematches meets nobody twice in
+        # three rounds of 50+ players, where the default pairing sometimes does.
+        rounds = simulate(10, range(3, 4), 7)["rounds"]["3"]
+        self.assertEqual(rounds["minimize_rematches"]["rematch_players_pct"], 0)
+        self.assertGreater(rounds["default"]["rematch_players_pct"], 0)
 
     def test_random_baseline_matches_chance(self):
         # Chance values for three games at tables of 4, each seat equally likely.
