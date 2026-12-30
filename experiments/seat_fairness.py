@@ -1,8 +1,9 @@
 """Measures how fair the engine's seating is, and writes the docs page for it.
 
-Simulated Commander tournaments are paired by the engine. The same pods are
-also seated at random, as the baseline. Every seed is fixed, so one engine
-commit always gives the same numbers.
+Simulated Commander tournaments are paired by the engine, once for every
+setup in SETUPS, on the same seeds. The default setup's pods are also seated
+at random, as the baseline. Rematches are counted too. Every seed is fixed,
+so one engine commit always gives the same numbers.
 
     PYTHONPATH=. python experiments/seat_fairness.py
 """
@@ -17,7 +18,7 @@ import subprocess
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Sequence
+from typing import Mapping, Sequence
 from uuid import UUID
 
 from src.core import Tournament, TournamentAction, TournamentConfiguration
@@ -66,6 +67,15 @@ def metrics(histories: Sequence[History], win_rates: Sequence[float]) -> dict:
         "never_first_pct": round(100 * never_first / n, 2),
         "even_seats_pct": round(100 * even / n, 2),
     }
+
+
+def rematch_pct(meetings: Sequence[Mapping[object, int]]) -> float:
+    """Share of players (%) who met some opponent in two or more rounds.
+
+    Args:
+        meetings: One mapping per player, opponent to number of shared tables.
+    """
+    return round(100 * sum(any(c > 1 for c in m.values()) for m in meetings) / len(meetings), 2)
 
 
 # Tournament settings per setup. Every setup replays the same seeds.
@@ -155,17 +165,13 @@ def simulate(tournaments: int, rounds: range, seed: int) -> dict:
                 if r in rounds:
                     for mode, by_uid in seats.items():
                         histories[name][r][mode] += [list(h) for h in by_uid.values()]
-                    rematched[name][r] += [
-                        any(c > 1 for c in m.values()) for m in met.values()
-                    ]
+                    rematched[name][r] += [dict(m) for m in met.values()]
             Tournament.CACHE.pop(t.uid, None)
 
     def measured(name: str, r: int, mode: str = "engine") -> dict:
         out = metrics(histories[name][r][mode], win_rates)
         if mode == "engine":
-            out["rematch_players_pct"] = round(
-                100 * sum(rematched[name][r]) / len(rematched[name][r]), 2
-            )
+            out["rematch_players_pct"] = rematch_pct(rematched[name][r])
         return out
 
     return {
@@ -177,15 +183,7 @@ def simulate(tournaments: int, rounds: range, seed: int) -> dict:
             "draw_rate": DRAW_RATE,
             "scoring": SCORING,
             "seat_win_rates": win_rates,
-            "setups": {
-                name: {
-                    k: "PairingMinimizeRematches (mode swiss) every round"
-                    if k == "pairing_rounds"
-                    else v
-                    for k, v in extra.items()
-                }
-                for name, extra in SETUPS.items()
-            },
+            "setups": SETUPS,
         },
         "rounds": {
             str(r): {
@@ -207,7 +205,8 @@ def render(data: dict) -> str:
         "How fairly the engine hands out seats in Commander, measured on the "
         "current code. The Engine column is the default setup: random, snake, "
         "then default pairing, with the average_seat seat rule. The Seat counts "
-        "column is the default pairing with the seat_counts seat rule. The "
+        "column is the same setup with the "
+        "[seat_counts](minimize-rematches.md#seat-rule-seat_counts) seat rule. The "
         "same tables of the default setup are also seated at random, for "
         "comparison.",
         "",
@@ -265,8 +264,9 @@ def render(data: dict) -> str:
         "## Rematches",
         "",
         "Share of players who met an opponent in two or more rounds. Lower is "
-        "better. Minimize rematches uses the pairing logic of that name in "
-        "mode swiss for every round, with the default seat rule.",
+        "better. [Minimize rematches](minimize-rematches.md) uses the pairing "
+        "logic of that name in mode swiss for every round, with the default "
+        "seat rule. It reduces rematches without promising none.",
         "",
         "| Rounds | Default pairing | Minimize rematches |",
         "|---|---|---|",
