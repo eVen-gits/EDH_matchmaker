@@ -77,6 +77,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   GUI, **New Seed** draws a fresh seed for the next **Create Pods**. Log
   format `1.4` saves each round's `seed` and the engine version
   (`generator.version`, from the new `src.__version__`).
+- Catan top 7, 10 and 13 cuts: a play-in round with seeded byes (the top 3, 2
+  or 1 seeds), then a final of 4. Bye holders rank first in seed order, so
+  seed 1 picks its final seat first. The top 4 and top 16 cuts are unchanged.
+- `Tournament.redo_top_cut` lets an organizer drop a player who holds a top cut
+  place and make the cut again from the final Swiss standings. It works until a
+  table of the cut's first round reports, and only after the organizer confirms
+  a standard integrity warning. Commander and 1v1 cite MTR 2.10.
+- `Tournament.pairing_logic_name_for(seq)` names the pairing logic a round will
+  use, and `Tournament.swiss_logic_name_for(seq)` the one a Swiss round would
+  use, also past the planned round count.
+- `requirements-core.txt` lists only the runtime dependencies that importing the
+  engine and the 1v1 and Commander logic need, for installs with no GUI, docs or
+  dev tools. CI builds an environment from it.
+- The seat fairness page in the docs also shows seat counts and rematch shares
+  for the default pairing and for minimize rematches.
 
 ### Changed
 - The top cut is locked when the last Swiss round ends. A player in the cut
@@ -99,6 +114,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - From the second playoff round on, the tables are planned for the players who
   advanced, not for the full stage size, so a small field gets fewer, fuller
   tables.
+- While a top cut stands, edits to Swiss round results raise a `ValueError`
+  that names the top cut. This covers corrections, result resets, game losses,
+  wins, draws, byes, random results, deleting a pod, moving a player to a pod
+  and benching.
+- Scoring logic owns the standings tiebreakers and their export columns.
+- Commander's top-cut pairing is one class, `PairingTopCut`, for every cut size.
+  Saved logs that name the former `PairingTop4` to `PairingTop40` classes still
+  load.
+- Players may share a name. A player is identified by their UUID, so
+  `add_player` no longer skips a name already enlisted, and `rename_player` no
+  longer refuses an existing name. Standings and pod listings add a short UUID
+  suffix to colliding names, and adding a duplicate UUID raises `ValueError`.
+- 1v1 Swiss pairing (`Pairing1v1`) is much faster on large fields: round 1
+  pairs by a seeded shuffle, and later rounds match one score group at a
+  time, falling back to the whole-field matching only on a rematch or a
+  pair-down past the next group. The same seed can now give different 1v1
+  pairings than before. The GUI no longer hangs listing pods or standings
+  for large fields.
+- Tournament log format `1.3`: games can carry optional per-player scores, and
+  a player's decklist is now optional and omitted when not recorded. See
+  `docs/tournament-log-spec.md`.
+- The pairing and scoring selectors only offer a game's own logic for that
+  game, and the GUI's allow-bye checkbox follows the selected game's default.
+- Outside the GUI, each tournament now writes its own log file,
+  `logs/tournament_<uid>.json`, instead of sharing `logs/default.json`. Set
+  `Tournament.log_path` to choose the file, or `TournamentAction.LOGF = False`
+  to turn logging off. The GUI still writes `logs/default.json`.
 
 ### Fixed
 - A playoff player who was already beaten is no longer brought back when a
@@ -176,23 +218,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   threads make the first lookup at once (e.g. a web server's first requests
   after a restart). A lookup that started while another thread was still
   discovering could fail with "Unknown ruleset".
-
-### Changed
-- 1v1 Swiss pairing (`Pairing1v1`) is much faster on large fields: round 1
-  pairs by a seeded shuffle, and later rounds match one score group at a
-  time, falling back to the whole-field matching only on a rematch or a
-  pair-down past the next group. The same seed can now give different 1v1
-  pairings than before. The GUI no longer hangs listing pods or standings
-  for large fields.
-- Tournament log format `1.3`: games can carry optional per-player scores, and
-  a player's decklist is now optional and omitted when not recorded. See
-  `docs/tournament-log-spec.md`.
-- The pairing and scoring selectors only offer a game's own logic for that
-  game, and the GUI's allow-bye checkbox follows the selected game's default.
-- Outside the GUI, each tournament now writes its own log file,
-  `logs/tournament_<uid>.json`, instead of sharing `logs/default.json`. Set
-  `Tournament.log_path` to choose the file, or `TournamentAction.LOGF = False`
-  to turn logging off. The GUI still writes `logs/default.json`.
+- In Commander and 1v1 playoffs, a player the top cut left out could be listed
+  above players who played the cut, if they had dropped before the last Swiss
+  round or been disabled before the cut. Players the cut left out now rank below
+  it, and later playoff rounds keep the first round's order.
+- The small-pod pairing penalty skips a player's entries that are not pods. Its
+  check compared pods with a location enum, so it never skipped one.
 
 ## [4.0.0] - 2026-09-29
 

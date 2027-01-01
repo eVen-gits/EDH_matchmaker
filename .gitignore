@@ -15,8 +15,13 @@ logs/
 site/
 test-results.xml
 test-reports/
-.claude/settings.local.json
-.claude/scheduled_tasks.lock
 # Written by experiments/seat_fairness.py
 docs/seat-fairness.*
+# Personal agent and tool files, kept in a private config repo and linked in locally
+.claude/
+AGENTS.md
+.no-mistakes.yaml
+example.env
+experiments/idea.py
+experiments/develop_persistance.py
 tests/docs_log_check/node_modules/
