@@ -1,0 +1,262 @@
+{
+  "commit": "7c12ba68b354fa829a347378c6be1107ff55c937",
+  "date": "2027-01-01",
+  "settings": {
+    "seed": 1000,
+    "tournaments": 100,
+    "players_per_tournament": [
+      50,
+      60
+    ],
+    "pod_sizes": [
+      4,
+      3
+    ],
+    "draw_rate": 0.3,
+    "scoring": {
+      "win_points": 7,
+      "draw_points": 1,
+      "bye_points": 4
+    },
+    "seat_win_rates": [
+      0.247,
+      0.1928,
+      0.1672,
+      0.1458
+    ],
+    "setups": {
+      "default": {},
+      "seat_counts": {
+        "seat_rule": "seat_counts"
+      },
+      "minimize_rematches": {
+        "pairing_rounds": [
+          {
+            "logic": "PairingMinimizeRematches",
+            "params": {
+              "mode": "swiss"
+            }
+          },
+          {
+            "logic": "PairingMinimizeRematches",
+            "params": {
+              "mode": "swiss"
+            }
+          },
+          {
+            "logic": "PairingMinimizeRematches",
+            "params": {
+              "mode": "swiss"
+            }
+          },
+          {
+            "logic": "PairingMinimizeRematches",
+            "params": {
+              "mode": "swiss"
+            }
+          },
+          {
+            "logic": "PairingMinimizeRematches",
+            "params": {
+              "mode": "swiss"
+            }
+          },
+          {
+            "logic": "PairingMinimizeRematches",
+            "params": {
+              "mode": "swiss"
+            }
+          },
+          {
+            "logic": "PairingMinimizeRematches",
+            "params": {
+              "mode": "swiss"
+            }
+          },
+          {
+            "logic": "PairingMinimizeRematches",
+            "params": {
+              "mode": "swiss"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "rounds": {
+    "3": {
+      "default": {
+        "players": 5426,
+        "win_chance_spread_pp": 1.168,
+        "never_first_pct": 25.97,
+        "even_seats_pct": 56.25,
+        "rematch_players_pct": 3.48
+      },
+      "seat_counts": {
+        "players": 5426,
+        "win_chance_spread_pp": 1.856,
+        "never_first_pct": 25.06,
+        "even_seats_pct": 92.31,
+        "rematch_players_pct": 4.33
+      },
+      "minimize_rematches": {
+        "players": 5426,
+        "win_chance_spread_pp": 1.161,
+        "never_first_pct": 25.71,
+        "even_seats_pct": 55.79,
+        "rematch_players_pct": 0.0
+      },
+      "random": {
+        "players": 5426,
+        "win_chance_spread_pp": 2.916,
+        "never_first_pct": 40.9,
+        "even_seats_pct": 37.87
+      }
+    },
+    "4": {
+      "default": {
+        "players": 5426,
+        "win_chance_spread_pp": 0.954,
+        "never_first_pct": 15.59,
+        "even_seats_pct": 26.0,
+        "rematch_players_pct": 8.05
+      },
+      "seat_counts": {
+        "players": 5426,
+        "win_chance_spread_pp": 1.243,
+        "never_first_pct": 7.32,
+        "even_seats_pct": 63.16,
+        "rematch_players_pct": 9.62
+      },
+      "minimize_rematches": {
+        "players": 5426,
+        "win_chance_spread_pp": 0.945,
+        "never_first_pct": 15.96,
+        "even_seats_pct": 25.62,
+        "rematch_players_pct": 0.0
+      },
+      "random": {
+        "players": 5426,
+        "win_chance_spread_pp": 2.521,
+        "never_first_pct": 30.46,
+        "even_seats_pct": 9.29
+      }
+    },
+    "5": {
+      "default": {
+        "players": 5426,
+        "win_chance_spread_pp": 0.763,
+        "never_first_pct": 9.64,
+        "even_seats_pct": 38.39,
+        "rematch_players_pct": 15.22
+      },
+      "seat_counts": {
+        "players": 5426,
+        "win_chance_spread_pp": 1.073,
+        "never_first_pct": 0.57,
+        "even_seats_pct": 94.47,
+        "rematch_players_pct": 16.49
+      },
+      "minimize_rematches": {
+        "players": 5426,
+        "win_chance_spread_pp": 0.754,
+        "never_first_pct": 10.14,
+        "even_seats_pct": 37.73,
+        "rematch_players_pct": 0.0
+      },
+      "random": {
+        "players": 5426,
+        "win_chance_spread_pp": 2.262,
+        "never_first_pct": 22.47,
+        "even_seats_pct": 23.04
+      }
+    },
+    "6": {
+      "default": {
+        "players": 5426,
+        "win_chance_spread_pp": 0.648,
+        "never_first_pct": 5.92,
+        "even_seats_pct": 44.73,
+        "rematch_players_pct": 25.38
+      },
+      "seat_counts": {
+        "players": 5426,
+        "win_chance_spread_pp": 0.99,
+        "never_first_pct": 0.0,
+        "even_seats_pct": 98.78,
+        "rematch_players_pct": 26.63
+      },
+      "minimize_rematches": {
+        "players": 5426,
+        "win_chance_spread_pp": 0.652,
+        "never_first_pct": 6.47,
+        "even_seats_pct": 45.25,
+        "rematch_players_pct": 0.0
+      },
+      "random": {
+        "players": 5426,
+        "win_chance_spread_pp": 2.079,
+        "never_first_pct": 17.01,
+        "even_seats_pct": 25.56
+      }
+    },
+    "7": {
+      "default": {
+        "players": 5426,
+        "win_chance_spread_pp": 0.575,
+        "never_first_pct": 3.65,
+        "even_seats_pct": 30.35,
+        "rematch_players_pct": 38.54
+      },
+      "seat_counts": {
+        "players": 5426,
+        "win_chance_spread_pp": 0.801,
+        "never_first_pct": 0.0,
+        "even_seats_pct": 90.97,
+        "rematch_players_pct": 40.58
+      },
+      "minimize_rematches": {
+        "players": 5426,
+        "win_chance_spread_pp": 0.579,
+        "never_first_pct": 4.07,
+        "even_seats_pct": 30.35,
+        "rematch_players_pct": 0.0
+      },
+      "random": {
+        "players": 5426,
+        "win_chance_spread_pp": 1.938,
+        "never_first_pct": 13.12,
+        "even_seats_pct": 15.06
+      }
+    },
+    "8": {
+      "default": {
+        "players": 5426,
+        "win_chance_spread_pp": 0.529,
+        "never_first_pct": 2.52,
+        "even_seats_pct": 13.53,
+        "rematch_players_pct": 55.38
+      },
+      "seat_counts": {
+        "players": 5426,
+        "win_chance_spread_pp": 0.649,
+        "never_first_pct": 0.0,
+        "even_seats_pct": 60.8,
+        "rematch_players_pct": 56.98
+      },
+      "minimize_rematches": {
+        "players": 5426,
+        "win_chance_spread_pp": 0.515,
+        "never_first_pct": 2.49,
+        "even_seats_pct": 13.32,
+        "rematch_players_pct": 0.07
+      },
+      "random": {
+        "players": 5426,
+        "win_chance_spread_pp": 1.798,
+        "never_first_pct": 9.58,
+        "even_seats_pct": 3.91
+      }
+    }
+  }
+}

@@ -1,0 +1,43 @@
+#log-check {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.2rem;
+  padding: 0.8rem 1rem;
+  margin: 1rem 0;
+}
+#log-check p {
+  margin: 0.4rem 0;
+}
+#log-check .log-check-status:empty {
+  display: none;
+}
+#log-check .log-check-error {
+  color: var(--md-code-hl-special-color, #c62828);
+}
+#log-check .log-check-lines {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  font-family: var(--md-code-font-family, monospace);
+  font-size: 0.8rem;
+}
+#log-check .log-check-lines li {
+  margin: 0;
+  padding: 0.1rem 0.4rem;
+  border-left: 0.2rem solid;
+}
+#log-check .log-check-summary {
+  font-weight: 700;
+  margin: 0.6rem 0 0;
+}
+#log-check .log-check-lines li.log-check-ok {
+  border-color: #2e7d32;
+}
+#log-check .log-check-lines li.log-check-warn {
+  border-color: #b26a00;
+}
+#log-check .log-check-lines li.log-check-bad {
+  border-color: #c62828;
+}
+#log-check p.log-check-ok { color: #2e7d32; }
+#log-check p.log-check-warn { color: #b26a00; }
+#log-check p.log-check-bad { color: #c62828; }
