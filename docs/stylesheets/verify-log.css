@@ -4,6 +4,9 @@
   padding: 0.8rem 1rem;
   margin: 1rem 0;
 }
+#log-check p {
+  margin: 0.4rem 0;
+}
 #log-check .log-check-status:empty,
 #log-check .log-check-status:empty + * {
   display: none;
