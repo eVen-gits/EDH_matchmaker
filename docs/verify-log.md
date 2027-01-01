@@ -29,8 +29,10 @@ the code that paired the round, because only that commit can check a round. The
 page asks GitHub for the commit named in each round of the log, and it runs that
 commit only if it is on the engine's `master` branch. GitHub also serves commits
 of forks under the engine's address, and a fork's code is not run. This sends
-GitHub the commit hashes of the log, and nothing else from it. GitHub answers at
-most 60 such requests an hour to a browser that is not signed in.
+GitHub, and jsDelivr when it serves a file instead, the commit hashes of the
+log, and nothing else from it. GitHub answers at most 60 such requests an hour
+for each internet address, and signing in to GitHub in the browser does not
+raise that.
 
 ### What a match proves
 

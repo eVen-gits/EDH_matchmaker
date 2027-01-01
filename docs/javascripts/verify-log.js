@@ -1,7 +1,8 @@
 // Runs src/verify_log.py, unchanged, in the reader's browser with Pyodide
 // (CPython compiled to WebAssembly). The log is read here and handed to Python
 // in memory; it is never sent anywhere. Only engine commit hashes leave the
-// browser, to GitHub, to fetch the engine that paired each round.
+// browser, to GitHub (and to jsDelivr if it serves a file instead), to fetch the
+// engine that paired each round.
 // See docs/verify-log.md for what the answers mean.
 (function () {
   "use strict";
@@ -33,7 +34,7 @@
         ? ` It resets at ${new Date(reset * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`
         : "";
       super(
-        "GitHub lets a browser make 60 requests an hour without signing in, and this one has used them." +
+        "GitHub lets each internet address make 60 of these requests an hour, and this address has used them." +
           when +
           " Try again then."
       );

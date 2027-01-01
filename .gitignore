@@ -19,3 +19,4 @@ test-reports/
 .claude/scheduled_tasks.lock
 # Written by experiments/seat_fairness.py
 docs/seat-fairness.*
+tests/docs_log_check/node_modules/

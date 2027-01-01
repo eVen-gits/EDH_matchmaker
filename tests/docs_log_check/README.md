@@ -12,7 +12,7 @@ API requests an hour; the script asks for each URL once per run, and a run uses
 about 8 of them.
 
 ```bash
-npm install playwright-core   # in a scratch folder; the script resolves it from its own directory
+cd tests/docs_log_check && npm install --no-save playwright-core && cd ../..   # node_modules is git-ignored
 PYTHON=<python with requirements-core.txt> MKDOCS=<mkdocs> CHROMIUM=<chrome binary> \
   node tests/docs_log_check/e2e.mjs
 ```
@@ -20,5 +20,7 @@ PYTHON=<python with requirements-core.txt> MKDOCS=<mkdocs> CHROMIUM=<chrome bina
 `fixtures/` holds two logs made by `make_logs.py` at the engine commit
 `f832762` (`PINNED` in `e2e.mjs`). The page checks them with the engine that
 GitHub serves at that commit, so they keep matching whatever the engine does
-later. To make new ones, set `PINNED` to a commit on master, check out that
-commit and run `make_logs.py` with `EDH_ENGINE_COMMIT` set to it.
+later, and the expected lines come from the command line check run on that
+commit's own `src/`. To make new ones, set `PINNED` to a commit on master,
+check out that commit and run `make_logs.py` once with `EDH_ENGINE_COMMIT` set
+to it; it writes both fixtures.

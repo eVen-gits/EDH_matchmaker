@@ -7,8 +7,7 @@
 #log-check p {
   margin: 0.4rem 0;
 }
-#log-check .log-check-status:empty,
-#log-check .log-check-status:empty + * {
+#log-check .log-check-status:empty {
   display: none;
 }
 #log-check .log-check-error {

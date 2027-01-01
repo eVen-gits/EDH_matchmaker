@@ -39,4 +39,5 @@ def one_v_one() -> None:
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    (commander if sys.argv[1:] != ["1v1"] else one_v_one)()
+    commander()
+    one_v_one()

@@ -32,12 +32,16 @@ const otherMaster = execFileSync("git", ["-C", repo, "rev-parse", "e4acf84"]).to
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "log-check-"));
 
 const fixture = (name) => JSON.parse(fs.readFileSync(path.join(here, "fixtures", name + ".json"), "utf8"));
-const cli = (log, commit = PINNED) => {
+// The reference answers: the command line check run on PINNED's own files.
+const engine = path.join(tmp, "engine");
+fs.mkdirSync(engine);
+execFileSync("sh", ["-c", `git -C "${repo}" archive ${PINNED} src | tar -x -C "${engine}"`]);
+const cli = (log) => {
   const f = path.join(tmp, "cli.json");
   fs.writeFileSync(f, JSON.stringify(log));
   try {
     return execFileSync(PYTHON, ["-m", "src.verify_log", f], {
-      cwd: repo, env: { PATH: process.env.PATH, PYTHONPATH: repo, EDH_ENGINE_COMMIT: commit },
+      cwd: engine, env: { PATH: process.env.PATH, PYTHONPATH: engine, EDH_ENGINE_COMMIT: PINNED },
     }).toString().trim().split("\n");
   } catch (e) {
     return e.stdout.toString().trim().split("\n"); // exit 1: some round does not match
@@ -91,16 +95,16 @@ async function choose(page, log, { name = "event.json", raw } = {}) {
   await page.setInputFiles("#log-check input[type=file]", {
     name, mimeType: "application/json", buffer: raw ?? Buffer.from(JSON.stringify(log)),
   });
-  await page.waitForFunction(() => {
-    const r = document.querySelector("#log-check .log-check-result");
-    const s = document.querySelector("#log-check .log-check-status");
-    return (r && !r.hidden) || (s && s.classList.contains("log-check-error"));
-  }, null, { timeout: 180000 });
+  // What a reader sees: the result block, or the error message, must be visible.
+  const result = page.locator("#log-check .log-check-result");
+  const error = page.locator("#log-check .log-check-status.log-check-error");
+  await result.or(error).waitFor({ state: "visible", timeout: 180000 });
+  const shown = await result.isVisible();
   return {
-    lines: await text(page, "#log-check .log-check-lines li"),
-    summary: (await text(page, "#log-check .log-check-summary"))[0],
-    message: (await text(page, "#log-check .log-check-status"))[0],
-    failed: await page.locator("#log-check .log-check-status.log-check-error").count() > 0,
+    lines: shown ? await page.locator("#log-check .log-check-lines li").evaluateAll((lis) => lis.map((li) => li.innerText)) : [],
+    summary: shown ? await page.locator("#log-check .log-check-summary").innerText() : undefined,
+    message: shown ? "" : await error.innerText(),
+    failed: !shown,
   };
 }
 async function openCheckPage(page) {
@@ -110,6 +114,7 @@ async function openCheckPage(page) {
 
 const results = [];
 async function scenario(id, fn) {
+  if (process.env.SCENARIOS && !process.env.SCENARIOS.split(",").includes(id)) return;
   const t0 = Date.now();
   stubs = [];
   try {
@@ -303,10 +308,13 @@ await scenario("offline-then-retry", async () => {
   await context.setOffline(false);
   out = await choose(page, commander);
   assert.equal(out.summary, "All 4 rounds match the engine.", "retry after going back online");
-  // Offline once the checker is loaded: the engine fetch is what fails.
-  await page.reload();
-  await page.waitForSelector("#log-check input[type=file]");
-  return "  message: " + (await (async () => { await context.setOffline(true); const o = await choose(page, commander); await context.setOffline(false); return o.message; })());
+  // The checker is loaded now, and the engine of another master commit is not.
+  const other = structuredClone(commander);
+  for (const r of other.rounds) r.engine_commit = otherMaster;
+  await context.setOffline(true);
+  out = await choose(page, other);
+  await context.setOffline(false);
+  assert.ok(out.failed && out.message.startsWith("The check needs the internet"), out.message);
 });
 
 await scenario("mirror-fallback", async () => {
