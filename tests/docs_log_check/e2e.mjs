@@ -98,7 +98,10 @@ async function choose(page, log, { name = "event.json", raw } = {}) {
   // What a reader sees: the result block, or the error message, must be visible.
   const result = page.locator("#log-check .log-check-result");
   const error = page.locator("#log-check .log-check-status.log-check-error");
-  await result.or(error).waitFor({ state: "visible", timeout: 180000 });
+  await page.waitForFunction(
+    () => [".log-check-result", ".log-check-status.log-check-error"].some((s) => document.querySelector("#log-check " + s)?.checkVisibility()),
+    null, { timeout: 180000 },
+  );
   const shown = await result.isVisible();
   return {
     lines: shown ? await page.locator("#log-check .log-check-lines li").evaluateAll((lis) => lis.map((li) => li.innerText)) : [],
@@ -295,25 +298,32 @@ await scenario("rate-limited", async () => {
   const page = await newPage();
   await openCheckPage(page);
   const out = await choose(page, commander);
-  assert.ok(out.lines.every((l) => /cannot check - GitHub lets a browser make 60 requests an hour/.test(l)), out.lines.join("|"));
+  assert.ok(out.lines.every((l) => /cannot check - GitHub lets each internet address make 60 of these requests an hour/.test(l)), out.lines.join("|"));
   return "  " + out.lines[0];
 });
 
 await scenario("offline-then-retry", async () => {
   const page = await newPage();
   await openCheckPage(page);
-  await context.setOffline(true);
-  let out = await choose(page, commander);
+  let out;
+  try {
+    await context.setOffline(true);
+    out = await choose(page, commander);
+  } finally {
+    await context.setOffline(false);
+  }
   assert.ok(out.failed && out.message.startsWith("The check needs the internet"), out.message);
-  await context.setOffline(false);
   out = await choose(page, commander);
   assert.equal(out.summary, "All 4 rounds match the engine.", "retry after going back online");
   // The checker is loaded now, and the engine of another master commit is not.
   const other = structuredClone(commander);
   for (const r of other.rounds) r.engine_commit = otherMaster;
-  await context.setOffline(true);
-  out = await choose(page, other);
-  await context.setOffline(false);
+  try {
+    await context.setOffline(true);
+    out = await choose(page, other);
+  } finally {
+    await context.setOffline(false);
+  }
   assert.ok(out.failed && out.message.startsWith("The check needs the internet"), out.message);
 });
 
