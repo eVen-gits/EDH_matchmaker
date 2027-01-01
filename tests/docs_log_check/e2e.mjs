@@ -69,9 +69,14 @@ const browser = await chromium.launch({ executablePath: CHROMIUM, args: ["--no-s
 const context = await browser.newContext();
 const cache = new Map(); // real answers, fetched once per URL
 const requests = [];
+let offline = false;
+// setOffline only switches off the browser's own network. The routes below
+// answer from Node, so they refuse while this is set.
+const setOffline = async (on) => { offline = on; await context.setOffline(on); };
 let stubs = []; // [predicate, handler] for the scenario under way
 await context.route(/^https:\/\/(api\.github\.com|raw\.githubusercontent\.com)\//, async (route) => {
   const url = route.request().url();
+  if (offline) return route.abort("internetdisconnected");
   for (const [match, handler] of stubs) if (match(url)) return handler(route);
   if (!cache.has(url)) {
     const r = await route.fetch();
@@ -307,10 +312,10 @@ await scenario("offline-then-retry", async () => {
   await openCheckPage(page);
   let out;
   try {
-    await context.setOffline(true);
+    await setOffline(true);
     out = await choose(page, commander);
   } finally {
-    await context.setOffline(false);
+    await setOffline(false);
   }
   assert.ok(out.failed && out.message.startsWith("The check needs the internet"), out.message);
   out = await choose(page, commander);
@@ -319,10 +324,10 @@ await scenario("offline-then-retry", async () => {
   const other = structuredClone(commander);
   for (const r of other.rounds) r.engine_commit = otherMaster;
   try {
-    await context.setOffline(true);
+    await setOffline(true);
     out = await choose(page, other);
   } finally {
-    await context.setOffline(false);
+    await setOffline(false);
   }
   assert.ok(out.failed && out.message.startsWith("The check needs the internet"), out.message);
 });
