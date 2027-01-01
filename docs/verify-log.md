@@ -1,10 +1,52 @@
 # Check a tournament log
 
-This command checks a finished event's log file against the engine. For each
-round it shows whether the tables, the seat order and the byes are what the
-engine produces, so you can see which rounds a person changed by hand.
+A finished event's log file says which tables, seats and byes each round had.
+This check pairs every round again with the engine and compares. For each round
+it shows whether the tables, the seat order and the byes are what the engine
+produces, so you can see which rounds a person changed by hand.
 
-## Run the check
+You can run the check here, in your browser, or with a command on your own
+computer.
+
+## Check in your browser
+
+Choose a tournament log: a JSON file saved by the desktop app, or downloaded
+from FairPair. The file is read in your browser and is never uploaded.
+
+<div id="log-check">
+  <p class="log-check-fallback">This check needs JavaScript.</p>
+  <p><label>Tournament log (JSON) <input type="file" accept=".json,application/json"></label></p>
+  <p class="log-check-status" role="status" aria-live="polite"></p>
+  <div class="log-check-result" hidden>
+    <p class="log-check-summary"></p>
+    <ul class="log-check-lines"></ul>
+  </div>
+</div>
+
+The first check downloads about 17 MB: Python for the browser ([Pyodide](https://pyodide.org))
+and the engine's code. Later checks in the same visit reuse it. The engine is
+the code that paired the round, because only that commit can check a round. The
+page asks GitHub for the commit named in each round of the log, and it runs that
+commit only if it is on the engine's `master` branch. GitHub also serves commits
+of forks under the engine's address, and a fork's code is not run. This sends
+GitHub the commit hashes of the log, and nothing else from it. GitHub answers at
+most 60 such requests an hour to a browser that is not signed in.
+
+### What a match proves
+
+A match proves that the tables, the seats and the byes of the round are the
+engine's own output from the inputs in the log (the players, the earlier
+rounds and their results, the event's settings) and the round's seed.
+
+It does not prove:
+
+- That the results are true. They are inputs, and the check takes them as they
+  are logged.
+- That the seed of round 1 was the first one drawn. An organizer who resets the
+  round and pairs it again with a seed they like gets a round that matches.
+- Anything about a round that is marked `cannot check`.
+
+## Check on the command line
 
 1. Get the engine with git, and install its runtime requirements:
 
@@ -90,7 +132,14 @@ log does not record that.
 - **A table without a result** in the round before, or a round that is not
   paired.
 
+The check in the browser adds two more, because it fetches the engine itself:
+
+- **A commit that is not on `master`.** The page does not run the code of a
+  fork.
+- **A commit from before the check existed** (December 15, 2026), which has no
+  `src/verify_log.py`.
+
 ## Limits
 
-The command refuses a file larger than 20 MB, or with more than 2000 players or
-100 rounds.
+The command and the page refuse a file larger than 20 MB, or with more than 2000
+players or 100 rounds.
