@@ -22,6 +22,12 @@ plugins:
             separate_signature: true
             merge_init_into_class: true
 
+extra_css:
+  - stylesheets/verify-log.css
+
+extra_javascript:
+  - javascripts/verify-log.js
+
 markdown_extensions:
   - admonition
   - pymdownx.superfences:
